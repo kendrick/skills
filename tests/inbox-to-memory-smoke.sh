@@ -5848,6 +5848,16 @@ cmp -s "$cl_tmp/r3.before" "$cl_s/$cl_r3" || cl_fail "a second --update changed 
 
 cl_ok "journal form" 'Retiring a ledger moves its close date' \
   "[[../../journal/entries/${cl_jname%.md}|journal]] Retiring a ledger moves its close date seen at billing review" --record "$cl_j/$cl_jrel"
+# A read-only note must stop --update before the record's source_refs change.
+# Root ignores the mode bit, so the case cannot run there.
+if [[ "$(id -u)" == 0 ]]; then
+  echo "inbox-to-memory smoke: skipping read-only note case (running as root)"
+else
+  chmod 0444 "$cl_note"
+  cl_refuse "--update with a read-only note" 1 'Finance may sign off a notice too.' --record "$cl_r2" --amend --update
+  chmod 0644 "$cl_note"
+fi
+
 cl_ok "Amend form" 'Finance may sign off a notice too.' \
   '- [[dunning-notices-need-ops-signoff-Lm2DunOps2|memory — updated]] Finance may sign off a notice too. | claims: only ops signs off' --record "$cl_r2" --amend --update
 cl_ok "Supersede form" 'The ledger closes in June.' \
