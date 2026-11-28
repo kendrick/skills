@@ -5858,6 +5858,18 @@ else
   chmod 0644 "$cl_note"
 fi
 
+# A note write that fails after the writability check: a PATH shim cat fails
+# on $work/note, which the redirect has already truncated. Both files must come
+# back, so the scope is diff -r identical to its snapshot.
+cl_real_cat="$(command -v cat)"
+mkdir -p "$cl_tmp/shim"
+printf '#!/bin/sh\ncase "$1" in */note) exit 1 ;; esac\nexec "%s" "$@"\n' "$cl_real_cat" >"$cl_tmp/shim/cat"
+chmod 0755 "$cl_tmp/shim/cat"
+cl_old_path="$PATH"
+PATH="$cl_tmp/shim:$PATH"
+cl_refuse "a failed note write" 1 'Finance may sign off a notice too.' --record "$cl_r2" --amend --update
+PATH="$cl_old_path"
+
 cl_ok "Amend form" 'Finance may sign off a notice too.' \
   '- [[dunning-notices-need-ops-signoff-Lm2DunOps2|memory — updated]] Finance may sign off a notice too. | claims: only ops signs off' --record "$cl_r2" --amend --update
 cl_ok "Supersede form" 'The ledger closes in June.' \
@@ -5877,7 +5889,8 @@ if command -v ltm >/dev/null 2>&1; then
   cl_new="$(bash inbox-to-memory/scripts/new-record.sh "$cl_l" --type Decision --slug ledger-per-region --note Lm0BilRev0 --status accepted)" ||
     cl_fail "ltm case setup: new-record.sh failed"
   cl_newid="$(sed -n "s/^id: '\(.*\)'$/\1/p" "$cl_l/$cl_new")"
-  (cd "$cl_l" && ltm supersede Lm1EmeLdg1 "$cl_newid" >/dev/null) || cl_fail "ltm supersede Lm1EmeLdg1 $cl_newid failed"
+  # new-record.sh ids can open with "-", which ltm reads as an option without --.
+  (cd "$cl_l" && ltm supersede -- Lm1EmeLdg1 "$cl_newid" >/dev/null) || cl_fail "ltm supersede Lm1EmeLdg1 $cl_newid failed"
   cl_lnote="$cl_l/$cl_nrel"
   awk '
     /^## Raw Content/ { print "- [contradicts accepted: [[emea-invoices-use-shared-ledger-Lm1EmeLdg1|shared ledger]]] One ledger per region."; print "" }

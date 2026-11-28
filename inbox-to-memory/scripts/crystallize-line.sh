@@ -24,8 +24,9 @@
 # Every refusal runs before the first write, so a refusal writes nothing. Exit
 # 0 written, 1 refused with one stderr line per problem (new-record.sh's phase
 # 5 convention), 2 usage. A note write that still fails after the writability
-# check also exits 1, with the record put back so source_refs never names a
-# note whose line stayed open.
+# check also exits 1, with both files put back from copies taken before the
+# first write: the redirect truncates the note before cat runs, and a record
+# edit must not outlive a candidate that stayed open.
 #
 # The only bash here is 3.2.57, Apple's: no associative arrays, no mapfile, no
 # ${x,,}.
@@ -286,6 +287,7 @@ replace_lines() { # <file> <n1> <n2>, texts in L1 and L2
 [[ -z "$refs_line" || -w "$rec_full" ]] || refuse "$record: not writable"
 stop_if_refused
 
+cp "$note_full" "$work/note.orig"
 if [[ -n "$refs_line" ]]; then
   cp "$rec_full" "$work/rec.orig"
   L1="$refs_new" L2="" replace_lines "$rec_full" "$refs_line" 0 >"$work/rec"
@@ -293,13 +295,18 @@ if [[ -n "$refs_line" ]]; then
   echo "source_refs: added $note_id to $record"
 fi
 L1="$lead$new" L2="$count_new" replace_lines "$note_full" "$line_no" "${count_line:-0}" >"$work/note"
-# A write that fails anyway (disk, race) must not strand the record's edit.
+# A write that fails anyway (disk, race) must not strand either edit.
 if ! cat "$work/note" >"$note_full"; then
-  if [[ -n "$refs_line" ]] && ! cat "$work/rec.orig" >"$rec_full"; then
-    echo "$note: write failed, and restoring $record failed too: remove $note_id from its source_refs" >&2
-  else
-    echo "$note: write failed; $record unchanged" >&2
+  restored="$note restored"
+  cat "$work/note.orig" >"$note_full" || restored="$note NOT restored, check it"
+  if [[ -n "$refs_line" ]]; then
+    if cat "$work/rec.orig" >"$rec_full"; then
+      restored="$restored, $record restored"
+    else
+      restored="$restored, $record NOT restored: remove $note_id from its source_refs"
+    fi
   fi
+  echo "$note: write failed; $restored" >&2
   exit 1
 fi
 echo "rewrote: $note:$line_no"
