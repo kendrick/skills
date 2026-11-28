@@ -2542,6 +2542,13 @@ gate_report "$tmp/g-shorthead.json" 'head="abc123"'
 expect_route "$tmp/g-shorthead.json" "$tmp/no-urls" 0 reprompt 1 "a short head"
 gate_report "$tmp/g-relrun.json" 'run_dir="rel/run"'
 expect_route "$tmp/g-relrun.json" "$tmp/no-urls" 0 reprompt 1 "a relative run_dir"
+# The re-prompt row is whatever handback.py would not save, not a subset of it.
+gate_report "$tmp/g-refkeys.json" 'status="refused"' 'worktree=-' 'head=-'
+expect_route "$tmp/g-refkeys.json" "$tmp/no-urls" 0 reprompt 1 "a refused report with no worktree or head keys"
+gate_report "$tmp/g-nopr.json" 'pr=-'
+expect_route "$tmp/g-nopr.json" "$tmp/no-urls" 0 reprompt 1 "a done report with no pr key"
+gate_report "$tmp/g-phase.json" 'phase="publish"'
+expect_route "$tmp/g-phase.json" "$tmp/no-urls" 0 reprompt 1 "a done report whose phase is publish"
 
 # Contract paths: a directory (trailing /) holds what is inside it, and only that.
 gate_report "$tmp/g-sib.json" 'files_changed=["src/schema.py"]'

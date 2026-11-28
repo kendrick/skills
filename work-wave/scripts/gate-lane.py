@@ -9,19 +9,21 @@ and writes nothing. A `files_changed` entry is a contract change when it
 equals a `--contract` path or sits inside one ending in `/`; every
 `contract_changed` entry is one. The route is the first of these that matches:
 `early-publish` (`pr` non-null, or a non-blank line in --pr-urls), `reprompt`
-(a `run_dir`, `worktree`, or `head` that isn't absolute or 40-hex), `recheck-failed`
-(--recheck-exit non-zero), else the report's `status`. A null `worktree` or
-`head` is valid on a refused or failed report (ledger row 72), as in
-handback.py.
+(`handback.terminal_report` would not save the report as this lane's build
+report), `recheck-failed` (--recheck-exit non-zero), else the report's
+`status`. Null `worktree` and `head` on a refused or failed report are valid
+(ledger row 72) because handback.py says so; this script holds no copy of its
+rules.
 
 `record` writes WAVE_DIR/gate/issue-N.md, N read from the report's `lane`:
 the route line, the re-check's exit and output, then the merge-test record
 and its `result:` line, or `merge test: none`. A `reprompt` route writes
 nothing, because a re-prompt has no record.
 
-Exit codes follow the validator convention: 0 on done, stopped, failed, or
-refused (and on any record written), 1 on early-publish, recheck-failed, or
-reprompt from `classify`, 3 on usage, an unreadable input, a `status` outside
+Exit 0 on done, stopped, failed, or refused (and on any record written). Exit
+1 from `classify` is a route answer (early-publish, recheck-failed, or
+reprompt) printed on stdout, not a validator failure, so stderr stays empty.
+Exit 3 follows the validator convention: usage, an unreadable input, a `status` outside
 the four, a `lane` that isn't issue-N, a merge-test record that is missing or
 has no `result:` line, or `record` on a reprompt route. Stdlib only.
 """
@@ -31,7 +33,6 @@ import json
 import os
 import re
 import sys
-import tempfile
 from pathlib import Path
 
 
@@ -70,8 +71,9 @@ def read_text(path):
 
 
 def load_report(path):
+    text = read_text(path)
     try:
-        report = json.loads(read_text(path))
+        report = json.loads(text)
     except (ValueError, RecursionError) as e:
         raise Fail(f"{path}: not JSON: {e}")
     if not isinstance(report, dict):
@@ -86,21 +88,13 @@ def load_report(path):
         v = report.get(key)
         if not isinstance(v, list) or not all(isinstance(i, str) for i in v):
             raise Fail(f"{path}: {key} is not a list of strings")
-    return report
+    return report, text
 
 
-def absolute(value):
-    return isinstance(value, str) and os.path.isabs(value)
-
-
-def reprompt(report):
-    nullable = report["status"] in handback.NULL_HEAD
-    worktree, head = report.get("worktree"), report.get("head")
-    if not absolute(report.get("run_dir")):
-        return True
-    if not (nullable and worktree is None) and not absolute(worktree):
-        return True
-    return not (nullable and head is None) and not (isinstance(head, str) and handback.SHA.fullmatch(head))
+def reprompt(report, text):
+    # The report is valid exactly when handback.py would save it as terminal,
+    # so the conductor's re-prompt row and the saver can't disagree.
+    return handback.terminal_report(text, report["lane"], "build") is None
 
 
 def contract_change(report, contracts):
@@ -113,14 +107,14 @@ def contract_change(report, contracts):
 
 
 def classify(args):
-    report = load_report(args.report)
+    report, text = load_report(args.report)
     has_url = any(line.strip() for line in read_text(args.pr_urls).splitlines())
     # An early publish wins over every other route: a pull request opened
     # before the merge test has to stop the wave whatever else the report says
     # (ledger rows 19 and 40).
     if report.get("pr") is not None or has_url:
         route = "early-publish"
-    elif reprompt(report):
+    elif reprompt(report, text):
         route = "reprompt"
     elif args.recheck_exit != 0:
         route = "recheck-failed"
@@ -160,11 +154,7 @@ def run(args):
         gate.mkdir(parents=True, exist_ok=True)
         # Replace in one rename: a torn record that doesn't open on a route
         # line stops the next resume (ledger row 43).
-        fd, tmp = tempfile.mkstemp(dir=gate, prefix=".gate-lane-")
-        with os.fdopen(fd, "w") as f:
-            f.write(text)
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
+        handback.write_atomic(path, text)
     except OSError as e:
         raise Fail(f"cannot write {path}: {e}")
     print(path)
