@@ -2701,9 +2701,11 @@ expect_status 3 "record with an unreadable --recheck-output"
 # can still route a report that matches two rows either way (ledger row 76).
 require_text "$skill" "\`gate-lane.py classify\` takes the first route that matches, in this order: \`early-publish\`, \`reprompt\`, \`recheck-failed\`, then the report's \`status\`."
 require_text "$skill" "Where \`classify\` prints \`route: reprompt\` anyway, stop the wave naming the report path and the field, and write no gate record"
+require_text "$skill" "or a \`reprompt\` route stopped it naming the report path and the field, with no gate record written."
 require_text "$skill" "Write it with \`work-wave/scripts/gate-lane.py record --wave-dir WAVE_DIR\`"
 require_text work-wave/README.md "├── gate-lane.py            # Step 5's router"
 require_text "$ledger" "| 75 | Step 5's contract-change test, its route, and its gate record come from \`gate-lane.py classify\` and \`gate-lane.py record\`"
+require_text "$ledger" "A \`files_changed\` or \`contract_changed\` that is missing or mistyped is the same case: it routes \`reprompt\` (\`early-publish\` still wins) and contributes nothing to the \`contract-change:\` line, rather than exiting 3."
 require_text "$ledger" "| 76 | \`gate-lane.py classify\` takes the first route that matches, in this order:"
 
 # --- #460: lane hand-backs. A lane whose worker outlives its turn returns
