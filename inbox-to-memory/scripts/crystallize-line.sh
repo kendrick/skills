@@ -23,10 +23,12 @@
 #
 # Every refusal runs before the first write, so a refusal writes nothing. Exit
 # 0 written, 1 refused with one stderr line per problem (new-record.sh's phase
-# 5 convention), 2 usage. A note write that still fails after the writability
-# check also exits 1, with both files put back from copies taken before the
-# first write: the redirect truncates the note before cat runs, and a record
-# edit must not outlive a candidate that stayed open.
+# 5 convention), 2 usage. A write that still fails after those checks also
+# exits 1. Each file is replaced through a temp file and mv, never written in
+# place, because a redirect truncates before it writes: a failed write into the
+# destination, or a failed restore the same way, loses the old bytes under a
+# size limit or a full disk. A record edit must not outlive a candidate that
+# stayed open, so a failed note write puts the record back.
 #
 # The only bash here is 3.2.57, Apple's: no associative arrays, no mapfile, no
 # ${x,,}.
@@ -281,32 +283,50 @@ replace_lines() { # <file> <n1> <n2>, texts in L1 and L2
   ' "$1"
 }
 
+# <dst> <new>: a redirect into <dst> truncates it before writing, so the new
+# bytes land in a sibling temp first; cp -p keeps the mode, and mv is a rename
+# within one directory, so <dst> holds either its old bytes or the new ones.
+replace_file() {
+  local tmp
+  tmp="$(mktemp "$(dirname "$1")/.crystallize.XXXXXX")" || return 1
+  if cp -p "$1" "$tmp" && cat "$2" >"$tmp" && mv -f "$tmp" "$1"; then
+    return 0
+  fi
+  rm -f "$tmp"
+  return 1
+}
+
 # Check both destinations before the first write: a read-only note found after
-# the record changed would leave source_refs edited and the candidate open.
-[[ -w "$note_full" ]] || refuse "$note: not writable"
-[[ -z "$refs_line" || -w "$rec_full" ]] || refuse "$record: not writable"
+# the record changed would leave source_refs edited and the candidate open. A
+# symlink is refused because mv would swap the link for a plain file.
+check_dest() { # <label> <path>
+  [[ -L "$2" ]] && refuse "$1: is a symlink; pass its target"
+  [[ -w "$2" ]] || refuse "$1: not writable"
+  [[ -w "$(dirname "$2")" ]] || refuse "$1: its directory is not writable"
+}
+check_dest "$note" "$note_full"
+[[ -z "$refs_line" ]] || check_dest "$record" "$rec_full"
 stop_if_refused
 
-cp "$note_full" "$work/note.orig"
 if [[ -n "$refs_line" ]]; then
   cp "$rec_full" "$work/rec.orig"
   L1="$refs_new" L2="" replace_lines "$rec_full" "$refs_line" 0 >"$work/rec"
-  cat "$work/rec" >"$rec_full"
+  replace_file "$rec_full" "$work/rec" || {
+    echo "$record: write failed; left unchanged" >&2
+    exit 1
+  }
   echo "source_refs: added $note_id to $record"
 fi
 L1="$lead$new" L2="$count_new" replace_lines "$note_full" "$line_no" "${count_line:-0}" >"$work/note"
-# A write that fails anyway (disk, race) must not strand either edit.
-if ! cat "$work/note" >"$note_full"; then
-  restored="$note restored"
-  cat "$work/note.orig" >"$note_full" || restored="$note NOT restored, check it"
+if ! replace_file "$note_full" "$work/note"; then
+  restored="$record restored"
   if [[ -n "$refs_line" ]]; then
-    if cat "$work/rec.orig" >"$rec_full"; then
-      restored="$restored, $record restored"
-    else
-      restored="$restored, $record NOT restored: remove $note_id from its source_refs"
-    fi
+    replace_file "$rec_full" "$work/rec.orig" ||
+      restored="$record NOT restored: remove $note_id from its source_refs"
+    echo "$note: write failed and left unchanged; $restored" >&2
+  else
+    echo "$note: write failed; left unchanged" >&2
   fi
-  echo "$note: write failed; $restored" >&2
   exit 1
 fi
 echo "rewrote: $note:$line_no"

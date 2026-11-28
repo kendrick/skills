@@ -5832,6 +5832,21 @@ cl_ok "project form" 'EMEA dunning runs weekly.' \
 cl_ok "client form" 'Finance closes against one ledger per region.' \
   '1. [[dunning-notices-need-ops-signoff-Lm2DunOps2|memory]] Finance closes against one ledger per region.' --record "$cl_r2"
 
+# A record write that fails: a PATH shim cat fails on $work/rec. The record
+# does not list the note yet, so the write really runs, and a redirect into it
+# would have truncated it. The scope must stay diff -r identical.
+cl_real_cat="$(command -v cat)"
+mkdir -p "$cl_tmp/shim"
+cl_shim() { # <glob the shim cat fails on>
+  printf '#!/bin/sh\ncase "$1" in %s) exit 1 ;; esac\nexec "%s" "$@"\n' "$1" "$cl_real_cat" >"$cl_tmp/shim/cat"
+  chmod 0755 "$cl_tmp/shim/cat"
+}
+cl_old_path="$PATH"
+cl_shim '*/rec'
+PATH="$cl_tmp/shim:$PATH"
+cl_refuse "a failed record write" 1 'The close lands on June 30.' --record "$cl_r3" --update
+PATH="$cl_old_path"
+
 cp "$cl_s/$cl_r3" "$cl_tmp/r3.before"
 cl_ok "update-existing form" 'The close lands on June 30.' \
   '- [[regional-ledger-closes-June-Lm3LdgCls3|memory — updated]] The close lands on June 30.' --record "$cl_r3" --update
@@ -5857,15 +5872,17 @@ else
   cl_refuse "--update with a read-only note" 1 'Finance may sign off a notice too.' --record "$cl_r2" --amend --update
   chmod 0644 "$cl_note"
 fi
+# mv would replace a symlinked note with a plain file and leave its target open.
+mv "$cl_note" "$cl_tmp/real-note"
+ln -s "$cl_tmp/real-note" "$cl_note"
+cl_refuse "a symlinked note" 1 'Finance may sign off a notice too.' --record "$cl_r2" --amend --update
+rm "$cl_note"
+mv "$cl_tmp/real-note" "$cl_note"
 
 # A note write that fails after the writability check: a PATH shim cat fails
-# on $work/note, which the redirect has already truncated. Both files must come
-# back, so the scope is diff -r identical to its snapshot.
-cl_real_cat="$(command -v cat)"
-mkdir -p "$cl_tmp/shim"
-printf '#!/bin/sh\ncase "$1" in */note) exit 1 ;; esac\nexec "%s" "$@"\n' "$cl_real_cat" >"$cl_tmp/shim/cat"
-chmod 0755 "$cl_tmp/shim/cat"
-cl_old_path="$PATH"
+# on $work/note. Neither file may change, so the scope is diff -r identical to
+# its snapshot.
+cl_shim '*/note'
 PATH="$cl_tmp/shim:$PATH"
 cl_refuse "a failed note write" 1 'Finance may sign off a notice too.' --record "$cl_r2" --amend --update
 PATH="$cl_old_path"
