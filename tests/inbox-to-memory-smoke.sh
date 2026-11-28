@@ -5845,6 +5845,10 @@ cl_old_path="$PATH"
 cl_shim '*/rec'
 PATH="$cl_tmp/shim:$PATH"
 cl_refuse "a failed record write" 1 'The close lands on June 30.' --record "$cl_r3" --update
+# The note write failing after the record was replaced: the record has to come
+# back from rec.orig, so the scope stays diff -r identical.
+cl_shim '*/note'
+cl_refuse "a failed note write after the record write" 1 'The close lands on June 30.' --record "$cl_r3" --update
 PATH="$cl_old_path"
 
 cp "$cl_s/$cl_r3" "$cl_tmp/r3.before"

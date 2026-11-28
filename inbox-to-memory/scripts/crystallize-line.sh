@@ -308,16 +308,20 @@ check_dest "$note" "$note_full"
 [[ -z "$refs_line" ]] || check_dest "$record" "$rec_full"
 stop_if_refused
 
+# Stage every output before either destination changes: a staging write that
+# fails under set -e exits past the rollback, and the trap deletes rec.orig.
 if [[ -n "$refs_line" ]]; then
   cp "$rec_full" "$work/rec.orig"
   L1="$refs_new" L2="" replace_lines "$rec_full" "$refs_line" 0 >"$work/rec"
+fi
+L1="$lead$new" L2="$count_new" replace_lines "$note_full" "$line_no" "${count_line:-0}" >"$work/note"
+if [[ -n "$refs_line" ]]; then
   replace_file "$rec_full" "$work/rec" || {
     echo "$record: write failed; left unchanged" >&2
     exit 1
   }
   echo "source_refs: added $note_id to $record"
 fi
-L1="$lead$new" L2="$count_new" replace_lines "$note_full" "$line_no" "${count_line:-0}" >"$work/note"
 if ! replace_file "$note_full" "$work/note"; then
   restored="$record restored"
   if [[ -n "$refs_line" ]]; then
