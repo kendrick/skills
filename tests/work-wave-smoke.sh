@@ -247,14 +247,18 @@ require_text "$skill" "| 3 | \`lanes.md\` and \`harvest.md\`; no \`footprint/che
 # merge set alone, so a probe comparing every lane's HEAD looped back to Step 6
 # forever once a lane was held or failed.
 require_text "$skill" "| 8 | every gate record; some lane in the merge set has no \`reports/issue-N-publish.json\`, and the newest \`merge-test/<k>.md\` with k > 0 whose recorded branches are exactly the merge set, each at its current HEAD, is missing or not green | Step 6, which stops again on a red or conflicted record |"
-require_text "$skill" "Where the HEAD of any lane in the merge set differs from its SHA in the newest \`merge-test/<k>.md\`"
+require_text "$skill" "Before the report, probe as the Resume section runs it and tell the answers apart by the reason \`phase\` prints: \`row 10:\` is the re-poll above, \`row 11:\` the re-test, and \`row 12:\` the report."
+# merge-test.md restates Step 8's HEAD check, and its copy drifted from the
+# left-the-merge-set case Step 8 and row 11 both carry (#414).
+require_text "$merge_test" "or that record merged a lane that has since left the merge set"
+require_text "$ledger" "| 77 | Steps 7 and 8 read the resume probe's \`phase\` for the base check and the HEAD check."
 refute_text "$skill" "every lane's current HEAD"
 refute_text "$ledger" "**The Resume table is prose the orchestrator walks by hand.**"
 require_text "$ledger" "| 51 | The Resume table is executable"
 
 # Codex finding 3 on PR #141: each lane rebases before it publishes, so a
 # merge test over a stale base tested a tree nobody will merge.
-require_text "$skill" "Check the base before any dispatch: \`git -C ROOT fetch origin DEFAULT\`, then compare \`git -C ROOT rev-parse origin/DEFAULT\` with the \`base:\` line of the newest \`merge-test/<k>.md\` over exactly the merge set at its current HEADs, which must be green."
+require_text "$skill" "Check the base before any dispatch: \`git -C ROOT fetch origin DEFAULT\`, then run \`work-wave/scripts/wave-state.py probe\` and \`wave-state.py phase\` on its output as the Resume section runs them, and dispatch only when \`phase\` prints \`phase: 7\`."
 require_text "$skill" "Step 7 for those lanes only, when the fetched \`origin/DEFAULT\` equals that merge test's \`base:\`; where it differs, Step 6, then Step 7"
 # The re-run proves the combined tree, and the published SHAs are rebased
 # ones no merge test recorded. Claiming more would hide the gap the ledger's
