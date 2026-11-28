@@ -7520,7 +7520,7 @@ require_text work-issue/SKILL.md "$row10_answer"
 require_text work-issue/references/resume.md "$row10_answer"
 require_text work-issue/references/resume.md '| `redteam_stop_answered` | `redteam/continue.log` holds a `redteam-continue <k>` line whose k is the number in the newest `round-<k>.json` name'
 require_text work-issue/references/resume.md 'The answer buys one round: `redteam_stop_answered` reads true'
-require_text work-issue/SKILL.md 'A human answers that stop by appending `redteam-continue <k>` to `RUN_DIR/redteam/continue.log`, k the newest failed round, and the answer buys one round'
+require_text work-issue/SKILL.md 'Where the two-failed-rounds stop ends the run, a human answers it by appending `redteam-continue <k>` to `RUN_DIR/redteam/continue.log`, k the newest failed round, and the answer buys one round'
 require_text work-issue/SKILL.md 'ending with how to answer it: append `redteam-continue <k>`, k the newest round, to `RUN_DIR/redteam/continue.log`, which buys round k+1 |'
 require_text _maintenance/work-issue/RATIONALE.md "| 229 | "
 
