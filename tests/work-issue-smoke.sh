@@ -7511,6 +7511,19 @@ refute_text work-issue/references/triage.md "anywhere in the body"
 require_text work-issue/references/triage.md "Write \`blocking\` where the finding says it blocks merge in words rather than a badge"
 require_text _maintenance/work-issue/RATIONALE.md "| 228 | "
 
+# --- #327: an answer to the two-failed-rounds stop buys one round ---
+# The red-team round block above proves the gatherer and the phase line. These
+# pins keep the docs naming the record a human writes and the one-round
+# rule, since a human who can't find continue.log has no way to lift the stop.
+row10_answer='unless `redteam/continue.log` names the newest round (`redteam_stop_answered`), which buys round k+1 only'
+require_text work-issue/SKILL.md "$row10_answer"
+require_text work-issue/references/resume.md "$row10_answer"
+require_text work-issue/references/resume.md '| `redteam_stop_answered` | `redteam/continue.log` holds a `redteam-continue <k>` line whose k is the number in the newest `round-<k>.json` name'
+require_text work-issue/references/resume.md 'The answer buys one round: `redteam_stop_answered` reads true'
+require_text work-issue/SKILL.md 'A human answers that stop by appending `redteam-continue <k>` to `RUN_DIR/redteam/continue.log`, k the newest failed round, and the answer buys one round'
+require_text work-issue/SKILL.md 'ending with how to answer it: append `redteam-continue <k>`, k the newest round, to `RUN_DIR/redteam/continue.log`, which buys round k+1 |'
+require_text _maintenance/work-issue/RATIONALE.md "| 229 | "
+
 # --- liveness pooling at MERGE_ROWS ---
 # #436: a pool group stops taking merges at the move whose pooled rows would
 # pass MERGE_ROWS, and starts a new group there. No other model here reaches
