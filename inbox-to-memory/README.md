@@ -56,6 +56,7 @@ inbox-to-memory/
 │   ├── lint-scope.sh       # what the verify phase runs
 │   ├── migrate-scope.sh    # brings a v1 scope onto the v2 contract, and v2 records onto long-term-memory-kit's format
 │   ├── collapse-vtt.sh     # merges VTT cues into speaker turns
+│   ├── crystallize-line.sh # rewrites an approved candidate line to its wiki link and appends the note's id to source_refs
 │   ├── bench-fixture.sh    # builds a qmd bench fixture from accepted records
 │   ├── find-candidates.sh  # merges grep and qmd vec hits for phase 2.5
 │   ├── normalize-entities.sh  # maps phase 2.5's entities through the scope's and client root's alias tables

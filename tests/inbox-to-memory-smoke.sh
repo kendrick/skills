@@ -5690,4 +5690,167 @@ ne_rc=0
 
 rm -rf "$ne_tmp"
 
+# ---------------------------------------------------------------------------
+# crystallize-line.sh (#417)
+# ---------------------------------------------------------------------------
+
+cl=inbox-to-memory/scripts/crystallize-line.sh
+require_file "$cl"
+[[ -x "$cl" ]] || { echo "$cl must be executable" >&2; exit 1; }
+bash -n "$cl"
+
+cl_tmp="$(mktemp -d "${TMPDIR:-/tmp}/i2m-crystal.XXXXXX")"
+cl_bad=0
+cl_fail() {
+  echo "crystallize-line.sh: $1" >&2
+  cl_bad=1
+}
+
+# The scope is a temp copy of ltm-migrate with candidate lines added above Raw
+# Content. Every success is judged by the lint, so a link the script writes
+# has to resolve by the lint's own check_links, not by matching a string the
+# script also produced.
+cl_s="$cl_tmp/scope"
+mkdir -p "$cl_s"
+cp -R "$fixtures/ltm-migrate/." "$cl_s/"
+cl_nrel=notes/2026-06-03-emea-billing-review-Lm0BilRev0.md
+cl_note="$cl_s/$cl_nrel"
+cl_r1=_memory/decisions/emea-invoices-use-shared-ledger-Lm1EmeLdg1.md
+cl_r2=_memory/rules/dunning-notices-need-ops-signoff-Lm2DunOps2.md
+cl_r3=_memory/context/regional-ledger-closes-June-Lm3LdgCls3.md
+# Every fixture record already lists the note, so one is pointed elsewhere to
+# give --update something to add.
+sed 's/^source_refs: \[Lm0BilRev0\]$/source_refs: [Lm9Earlie9]/' "$cl_s/$cl_r3" >"$cl_tmp/r3" && cat "$cl_tmp/r3" >"$cl_s/$cl_r3"
+grep -qx 'source_refs: \[Lm9Earlie9\]' "$cl_s/$cl_r3" || cl_fail "fixture setup: Lm3 source_refs not repointed"
+cat >"$cl_tmp/cands" <<'CANDS'
+## Action Items / Memory Candidates
+
+- [memory candidate: project] EMEA dunning runs weekly.
+1. [memory candidate: client] Finance closes against one ledger per region.
+- [memory candidate: update existing [[regional-ledger-closes-June-Lm3LdgCls3|ledger close]]] The close lands on June 30.
+- [memory candidate: update existing [[regional-ledger-closes-June-Lm3LdgCls3.md|ledger close]]] Postings after June go to the shared ledger.
+[journal candidate: Retiring a ledger moves its close date] seen at billing review
+- [contradicts accepted: [[dunning-notices-need-ops-signoff-Lm2DunOps2|ops signoff]]] Finance may sign off a notice too. | claims: only ops signs off
+- [contradicts accepted: [[regional-ledger-open-through-September-Lm4OldCls4|September close]]] The ledger closes in June. | claims: open through September
+- [[emea-invoices-use-shared-ledger-Lm1EmeLdg1|memory]] Already crystallized.
+<!--
+- [memory candidate: project] An example inside a comment.
+-->
+Ines noted that [memory candidate: project] flags go in the section they came from.
+- [memory candidate: update existing [[emea-invoices-use-shared-ledger-Lm1EmeLdg1|shared ledger]]] Nothing new. | dismissed: restates the record, Ines Varga
+Plain prose with no flag.
+
+CANDS
+# Eight counted: seven flags that open their line, plus the mid-line mention,
+# which the lint's count_matches reads anywhere. The dismissed amend nets zero.
+awk -v f="$cl_tmp/cands" '
+  /^## Raw Content/ { while ((getline l < f) > 0) print l }
+  /^unpromoted_candidates:/ { print "unpromoted_candidates: 8"; next }
+  { print }
+' "$cl_note" >"$cl_tmp/n" && cat "$cl_tmp/n" >"$cl_note"
+cl_k=8
+
+cl_j="$cl_tmp/journal"
+mkdir -p "$cl_j/_inbox" "$cl_j/entries"
+cl_jrel="$(bash inbox-to-memory/scripts/new-record.sh "$cl_j" --journal --slug ledger-close-moves --note Lm0BilRev0 --source-scope 'x/ltm-migrate' 2>/dev/null)" ||
+  cl_fail "fixture setup: new-record.sh --journal failed"
+cl_jname="${cl_jrel##*/}"
+
+cl_lint() { # <label>
+  local out
+  out="$(bash "$lint" "$cl_s" --drained 2>&1 || true)"
+  grep -qx 'failures: 0' <<<"$out" || cl_fail "$1: lint-scope.sh --drained did not print failures: 0"$'\n'"$out"
+}
+cl_lint "fixture baseline"
+
+cl_ln() { grep -nF -- "$1" "$cl_note" | head -1 | cut -d: -f1; }
+# Sets cl_rc, cl_out (stdout) and cl_err.
+cl_call() {
+  cl_rc=0
+  cl_out="$(bash "$cl" "$cl_s" "$@" 2>"$cl_tmp/err")" || cl_rc=$?
+  cl_err="$(cat "$cl_tmp/err")"
+}
+
+# A refusal writes nothing: every file in the scope keeps its bytes.
+# cl_refuse <label> <want-rc> <needle> <args...>
+cl_refuse() {
+  local label="$1" want="$2" n
+  n="$(cl_ln "$3")"
+  shift 3
+  rm -rf "$cl_tmp/snap"
+  cp -R "$cl_s" "$cl_tmp/snap"
+  cl_call --note "$cl_nrel" --line "$n" "$@"
+  [[ "$cl_rc" == "$want" ]] || cl_fail "$label exited $cl_rc, not $want: $cl_out"
+  [[ -n "$cl_err" ]] || cl_fail "$label refused with nothing on stderr"
+  diff -r "$cl_tmp/snap" "$cl_s" >/dev/null || cl_fail "$label changed a file"
+}
+
+# The Falsifier's nearest wrong keys first, while every flag is still open.
+cl_refuse "an already-rewritten line" 1 'Already crystallized.' --record "$cl_r1"
+cl_refuse "a flag inside an HTML comment" 1 'An example inside a comment.' --record "$cl_r1"
+cl_refuse "a mid-line mention" 1 'flags go in the section' --record "$cl_r1"
+cl_refuse "a dismissed line" 1 'Nothing new.' --record "$cl_r1" --update
+cl_refuse "a line with no flag" 1 'Plain prose with no flag.' --record "$cl_r1"
+cl_refuse "a Raw Content line" 1 'Verbatim transcript omitted' --record "$cl_r1"
+cl_refuse "a missing record" 1 'EMEA dunning runs weekly.' --record _memory/decisions/no-such-record-Lm8Absent8.md
+cl_refuse "an update-existing target that names another record" 1 'The close lands on June 30.' --record "$cl_r1" --update
+cl_refuse "--amend on a memory candidate line" 1 'EMEA dunning runs weekly.' --record "$cl_r1" --amend
+cl_refuse "a contradiction with neither --amend nor --supersedes" 1 'The ledger closes in June.' --record "$cl_r3"
+cl_refuse "--amend with --supersedes" 2 'The ledger closes in June.' --record "$cl_r3" --amend --supersedes 'September close'
+cl_rc=0
+bash "$cl" "$cl_s" --note "$cl_nrel" --record "$cl_r1" >/dev/null 2>&1 || cl_rc=$?
+[[ "$cl_rc" == 2 ]] || cl_fail "a missing --line exited $cl_rc, not 2"
+
+# cl_ok <label> <needle> <want-line> <args...>: the line comes out exactly as
+# SKILL.md phase 5 writes it, the note's diff is that line plus the
+# unpromoted_candidates line, and the lint still passes.
+cl_ok() {
+  local label="$1" want="$3" n got
+  n="$(cl_ln "$2")"
+  shift 3
+  cp "$cl_note" "$cl_tmp/before"
+  cl_call --note "$cl_nrel" --line "$n" "$@"
+  [[ "$cl_rc" == 0 ]] || cl_fail "$label exited $cl_rc: $cl_err"
+  got="$(sed -n "${n}p" "$cl_note")"
+  [[ "$got" == "$want" ]] || cl_fail "$label wrote '$got', not '$want'"
+  cl_k=$((cl_k - 1))
+  grep -qx "unpromoted_candidates: $cl_k" "$cl_note" || cl_fail "$label left unpromoted_candidates off $cl_k"
+  [[ "$(diff "$cl_tmp/before" "$cl_note" | grep -c '^<')" == 2 &&
+    "$(diff "$cl_tmp/before" "$cl_note" | grep -c '^>')" == 2 ]] ||
+    cl_fail "$label changed other than the candidate and count lines:"$'\n'"$(diff "$cl_tmp/before" "$cl_note")"
+  cl_lint "$label"
+}
+
+cl_ok "project form" 'EMEA dunning runs weekly.' \
+  '- [[emea-invoices-use-shared-ledger-Lm1EmeLdg1|memory]] EMEA dunning runs weekly.' --record "$cl_r1"
+cl_ok "client form" 'Finance closes against one ledger per region.' \
+  '1. [[dunning-notices-need-ops-signoff-Lm2DunOps2|memory]] Finance closes against one ledger per region.' --record "$cl_r2"
+
+cp "$cl_s/$cl_r3" "$cl_tmp/r3.before"
+cl_ok "update-existing form" 'The close lands on June 30.' \
+  '- [[regional-ledger-closes-June-Lm3LdgCls3|memory — updated]] The close lands on June 30.' --record "$cl_r3" --update
+grep -qx 'source_refs: \[Lm9Earlie9, Lm0BilRev0\]' "$cl_s/$cl_r3" || cl_fail "--update did not append Lm0BilRev0: $(grep '^source_refs:' "$cl_s/$cl_r3")"
+[[ "$(diff "$cl_tmp/r3.before" "$cl_s/$cl_r3" | grep -c '^[<>]')" == 2 ]] || cl_fail "--update changed other than one record line"
+[[ "$cl_out" == *"added Lm0BilRev0"* ]] || cl_fail "--update printed '$cl_out'"
+
+# Second identical --update on that record: the id is already listed.
+cp "$cl_s/$cl_r3" "$cl_tmp/r3.before"
+cl_ok "update-existing form, target with .md" 'Postings after June go to the shared ledger.' \
+  '- [[regional-ledger-closes-June-Lm3LdgCls3|memory — updated]] Postings after June go to the shared ledger.' --record "$cl_r3" --update
+cmp -s "$cl_tmp/r3.before" "$cl_s/$cl_r3" || cl_fail "a second --update changed the record"
+[[ "$cl_out" == *"already lists Lm0BilRev0"* ]] || cl_fail "second --update printed '$cl_out'"
+
+cl_ok "journal form" 'Retiring a ledger moves its close date' \
+  "[[../../journal/entries/${cl_jname%.md}|journal]] Retiring a ledger moves its close date seen at billing review" --record "$cl_j/$cl_jrel"
+cl_ok "Amend form" 'Finance may sign off a notice too.' \
+  '- [[dunning-notices-need-ops-signoff-Lm2DunOps2|memory — updated]] Finance may sign off a notice too. | claims: only ops signs off' --record "$cl_r2" --amend --update
+cl_ok "Supersede form" 'The ledger closes in June.' \
+  '- [[regional-ledger-closes-June-Lm3LdgCls3|memory — supersedes September close]] The ledger closes in June. | claims: open through September' --record "$cl_r3" --supersedes 'September close'
+
+# The project line is now rewritten, so a second call on it is refused.
+cl_refuse "a line this script already rewrote" 1 'EMEA dunning runs weekly.' --record "$cl_r1"
+
+rm -rf "$cl_tmp"
+[[ "$cl_bad" == 0 ]] || exit 1
+
 echo "inbox-to-memory smoke: ok"
