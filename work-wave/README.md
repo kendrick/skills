@@ -72,6 +72,7 @@ work-wave/
     ├── lane-policy.py          # renders the ruling policy each lane runs under, and copies each lane's rulings into facts/wave.md
     ├── merge-test.py           # runs the merge test's seven steps in one call and writes the record and baseline.txt
     ├── order.py                # builds order.md from coupling.md, and holds every lane ordered after one that leaves
+    ├── gate-lane.py            # Step 5's router: names a build report's contract change and route, and writes its gate record
     ├── wave-state.py           # probe reads WAVE_DIR and git into JSON, phase answers which step to resume at
     ├── resume_checks.py        # vendored from work-issue: replays the write order against wave-state.py
     └── wave-order.json         # the order the wave writes its artifacts, and where each crash must resume

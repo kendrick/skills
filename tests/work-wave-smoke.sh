@@ -2675,6 +2675,15 @@ expect_status 3 "record naming a merge-test path"
 gate_py record --wave-dir "$gw" --report "$tmp/g-done.json" --pr-urls "$tmp/no-urls" --recheck-exit 0 --recheck-output "$tmp/no-such" --merge-test none
 expect_status 3 "record with an unreadable --recheck-output"
 
+# Prose pins. Without the precedence sentence a conductor reading the table
+# can still route a report that matches two rows either way (ledger row 76).
+require_text "$skill" "\`gate-lane.py classify\` takes the first route that matches, in this order: \`early-publish\`, \`reprompt\`, \`recheck-failed\`, then the report's \`status\`."
+require_text "$skill" "Where \`classify\` prints \`route: reprompt\` anyway, stop the wave naming the report path and the field, and write no gate record"
+require_text "$skill" "Write it with \`work-wave/scripts/gate-lane.py record --wave-dir WAVE_DIR\`"
+require_text work-wave/README.md "├── gate-lane.py            # Step 5's router"
+require_text "$ledger" "| 75 | Step 5's contract-change test, its route, and its gate record come from \`gate-lane.py classify\` and \`gate-lane.py record\`"
+require_text "$ledger" "| 76 | \`gate-lane.py classify\` takes the first route that matches, in this order:"
+
 # --- #460: lane hand-backs. A lane whose worker outlives its turn returns
 # prose instead of its report, and handback.py is what tells the two apart. ---
 
