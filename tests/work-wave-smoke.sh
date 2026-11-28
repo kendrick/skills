@@ -2415,6 +2415,266 @@ for f in "$skill" "$oscript"; do
   refute_text "$f" "renumber"
 done
 
+# --- gate-lane.py: Step 5's route and gate record (#410). Routed by hand, a
+# build report with a pull request and a relative worktree matched two table
+# rows, and a hand-typed record that opened on a note stopped the next resume
+# (ledger row 43). ---
+
+gscript=work-wave/scripts/gate-lane.py
+require_file "$gscript"
+[[ -x "$gscript" ]] || {
+  echo "gate-lane.py is not executable: $gscript" >&2
+  exit 1
+}
+
+python3 - "$gscript" <<'PY' || { echo "gate-lane.py imports outside the standard library" >&2; exit 1; }
+import ast, sys
+tree = ast.parse(open(sys.argv[1]).read())
+for node in ast.walk(tree):
+    names = []
+    if isinstance(node, ast.Import):
+        names = [a.name for a in node.names]
+    elif isinstance(node, ast.ImportFrom):
+        names = [node.module or ""]
+    for name in names:
+        if name.split(".")[0] not in sys.stdlib_module_names:
+            sys.exit(1)
+PY
+
+gate_py() {
+  set +e
+  python3 "$gscript" "$@" >"$tmp/out" 2>"$tmp/err"
+  status=$?
+  set -e
+  out="$(cat "$tmp/out")"
+  err="$(cat "$tmp/err")"
+}
+
+grepo="$tmp/grepo"
+git init -q -b main "$grepo"
+git -C "$grepo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m init
+gw="$grepo/.git/work-wave/wave-410-411"
+mkdir -p "$gw/reports"
+gsha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+# One report shape, perturbed by key=json pairs. A key set to `-` is dropped.
+# The base is a shape the saver accepts, checked once below.
+gate_report() {
+  local path="$1"
+  shift
+  python3 - "$path" "$gsha" "$@" <<'PY'
+import json, sys
+path, sha, *pairs = sys.argv[1:]
+report = {"lane": "issue-410", "phase": "build", "status": "done", "worktree": "/tmp/wt", "run_dir": "/tmp/run",
+          "head": sha, "files_changed": ["src/a.py"], "contract_changed": [], "facts": [], "pr": None,
+          "detail": "d", "question": ""}
+for pair in pairs:
+    k, v = pair.split("=", 1)
+    if v == "-":
+        report.pop(k, None)
+    else:
+        report[k] = json.loads(v)
+json.dump(report, open(path, "w"))
+PY
+}
+
+gate_report "$tmp/gbase.json"
+python3 work-wave/scripts/handback.py --wave-dir "$gw" --lane issue-410 --phase build --text "$tmp/gbase.json" --check >"$tmp/out"
+[[ "$(cat "$tmp/out")" == "terminal done" ]] || {
+  echo "the gate-lane base report is not a shape handback.py saves as terminal done" >&2
+  exit 1
+}
+
+: >"$tmp/no-urls"
+printf 'https://github.com/o/r/pull/9\n' >"$tmp/one-url"
+printf 'FAKE re-check stderr\n' >"$tmp/recheck-out"
+
+# classify args: report, pr-urls file, recheck exit, then any --contract flags.
+gate_classify() {
+  local report="$1" urls="$2" rc="$3"
+  shift 3
+  gate_py classify --report "$report" --pr-urls "$urls" --recheck-exit "$rc" "$@"
+}
+
+# expect_route REPORT URLS RC ROUTE EXIT WHAT
+expect_route() {
+  gate_classify "$1" "$2" "$3"
+  expect_status "$5" "$6"
+  expect_line "$out" "route: $4" "$6"
+}
+
+gate_report "$tmp/g-done.json"
+expect_route "$tmp/g-done.json" "$tmp/no-urls" 0 done 0 "a clean done report"
+for st in stopped failed refused; do
+  gate_report "$tmp/g-$st.json" "status=\"$st\""
+  expect_route "$tmp/g-$st.json" "$tmp/no-urls" 0 "$st" 0 "a $st report"
+done
+expect_line "$out" "contract-change: none" "a report with no contract paths"
+
+# A Step 0 refusal makes no worktree (row 72), so null worktree and head are not a re-prompt.
+gate_report "$tmp/g-refnull.json" 'status="refused"' 'worktree=null' 'head=null'
+expect_route "$tmp/g-refnull.json" "$tmp/no-urls" 0 refused 0 "a refused report with null worktree and head"
+# A done report has to carry both.
+gate_report "$tmp/g-donenull.json" 'worktree=null'
+expect_route "$tmp/g-donenull.json" "$tmp/no-urls" 0 reprompt 1 "a done report with a null worktree"
+
+# The rule, and its falsifier. Perturb what it keys on: with pr cleared and no
+# URL, a relative worktree is a re-prompt, not an early publish.
+gate_report "$tmp/g-relwt.json" 'worktree="rel/wt"'
+expect_route "$tmp/g-relwt.json" "$tmp/no-urls" 0 reprompt 1 "a relative worktree with no pull request"
+# The overlap the issue names: a pull request and a relative worktree match
+# both rows, and the early publish wins.
+gate_report "$tmp/g-prrel.json" 'worktree="rel/wt"' 'pr="https://github.com/o/r/pull/9"'
+expect_route "$tmp/g-prrel.json" "$tmp/no-urls" 0 early-publish 1 "a non-null pr with a relative worktree"
+# The nearest wrong key is the report's own status: done still routes early-publish.
+expect_route "$tmp/g-done.json" "$tmp/one-url" 0 early-publish 1 "a done report with a URL in --pr-urls"
+# A blank line from gh is not a URL.
+printf '\n  \n' >"$tmp/blank-urls"
+expect_route "$tmp/g-done.json" "$tmp/blank-urls" 0 done 0 "a --pr-urls file of blank lines"
+# early-publish also beats a failed re-check.
+expect_route "$tmp/g-done.json" "$tmp/one-url" 1 early-publish 1 "a URL and a failed re-check"
+# reprompt beats a failed re-check.
+expect_route "$tmp/g-relwt.json" "$tmp/no-urls" 1 reprompt 1 "a relative worktree and a failed re-check"
+expect_route "$tmp/g-done.json" "$tmp/no-urls" 1 recheck-failed 1 "a failed re-check"
+# A failed re-check beats the report's status.
+expect_route "$tmp/g-failed.json" "$tmp/no-urls" 2 recheck-failed 1 "a failed report with a failed re-check"
+gate_report "$tmp/g-shorthead.json" 'head="abc123"'
+expect_route "$tmp/g-shorthead.json" "$tmp/no-urls" 0 reprompt 1 "a short head"
+gate_report "$tmp/g-relrun.json" 'run_dir="rel/run"'
+expect_route "$tmp/g-relrun.json" "$tmp/no-urls" 0 reprompt 1 "a relative run_dir"
+
+# Contract paths: a directory (trailing /) holds what is inside it, and only that.
+gate_report "$tmp/g-sib.json" 'files_changed=["src/schema.py"]'
+gate_classify "$tmp/g-sib.json" "$tmp/no-urls" 0 --contract src/schema/
+expect_status 0 "a sibling of a contract directory"
+expect_line "$out" "contract-change: none" "src/schema.py against --contract src/schema/"
+gate_report "$tmp/g-in.json" 'files_changed=["src/schema/x.py","src/schema.py","docs/z.md"]'
+gate_classify "$tmp/g-in.json" "$tmp/no-urls" 0 --contract src/schema/
+expect_line "$out" "contract-change: src/schema/x.py" "a path inside a --contract directory"
+gate_classify "$tmp/g-in.json" "$tmp/no-urls" 0 --contract src/schema/ --contract docs/z.md
+expect_line "$out" "contract-change: docs/z.md, src/schema/x.py" "a directory and an exact --contract path"
+# A file path with no trailing slash is exact, never a prefix.
+gate_report "$tmp/g-pre.json" 'files_changed=["src/schema.py.bak"]'
+gate_classify "$tmp/g-pre.json" "$tmp/no-urls" 0 --contract src/schema.py
+expect_line "$out" "contract-change: none" "a longer name against an exact --contract path"
+# Any contract_changed entry counts, whatever --contract says.
+gate_report "$tmp/g-cc.json" 'contract_changed=["api/v2.json"]'
+gate_classify "$tmp/g-cc.json" "$tmp/no-urls" 0
+expect_line "$out" "contract-change: api/v2.json" "a contract_changed entry"
+
+# classify writes nothing.
+[[ -z "$(find "$gw" -mindepth 1 -not -path "$gw/reports*" | head -1)" ]] || {
+  echo "classify wrote under $gw" >&2
+  exit 1
+}
+
+# Exit 3: unreadable report, unknown status, bad lane, unknown flag.
+gate_classify "$tmp/no-such.json" "$tmp/no-urls" 0
+expect_status 3 "an unreadable report"
+printf '{not json' >"$tmp/g-junk.json"
+gate_classify "$tmp/g-junk.json" "$tmp/no-urls" 0
+expect_status 3 "a report that is not JSON"
+gate_report "$tmp/g-bogus.json" 'status="bogus"'
+gate_classify "$tmp/g-bogus.json" "$tmp/no-urls" 0
+expect_status 3 "status: bogus"
+gate_report "$tmp/g-nostatus.json" 'status=-'
+gate_classify "$tmp/g-nostatus.json" "$tmp/no-urls" 0
+expect_status 3 "a report with no status"
+gate_report "$tmp/g-lane.json" 'lane="410"'
+gate_classify "$tmp/g-lane.json" "$tmp/no-urls" 0
+expect_status 3 "a lane that is not issue-N"
+gate_classify "$tmp/g-done.json" "$tmp/no-such-urls" 0
+expect_status 3 "an unreadable --pr-urls file"
+gate_py classify --report "$tmp/g-done.json" --pr-urls "$tmp/no-urls" --recheck-exit 0 --bogus-flag
+expect_status 3 "a mistyped flag"
+
+# record: the route on line 1, then the re-check and the merge test.
+mkdir -p "$gw/merge-test"
+printf 'base: main\nissue-410 %s\nresult: green\ntail\n' "$gsha" >"$gw/merge-test/0.md"
+gate_record() {
+  local report="$1" urls="$2" rc="$3" mt="$4"
+  shift 4
+  gate_py record --wave-dir "$gw" --report "$report" --pr-urls "$urls" --recheck-exit "$rc" \
+    --recheck-output "$tmp/recheck-out" --merge-test "$mt" "$@"
+}
+
+# The consumer check: what record writes is right only if the probe reads the
+# route from it. Asserts gate_stops non-null, and its count.
+gate_probe() {
+  local want="$1" what="$2"
+  wave_state probe --wave-dir "$gw" --root "$grepo" --default main
+  expect_status 0 "probe over $what"
+  python3 - "$tmp/out" "$want" "$what" <<'PY' || exit 1
+import json, sys
+probe = json.load(open(sys.argv[1]))
+if probe["gate_stops"] is None:
+    sys.exit(f"probe over {sys.argv[3]} read gate_stops as null")
+if probe["gate_stops"] != int(sys.argv[2]):
+    sys.exit(f"probe over {sys.argv[3]} counted gate_stops {probe['gate_stops']}, want {sys.argv[2]}")
+PY
+}
+
+for route in done stopped failed refused; do
+  rm -f "$gw/gate/issue-410.md"
+  gate_report "$tmp/g-r.json" "status=\"$route\""
+  gate_record "$tmp/g-r.json" "$tmp/no-urls" 0 none
+  expect_status 0 "record for a $route route"
+  [[ "$(head -1 "$gw/gate/issue-410.md")" == "route: $route" ]] || {
+    echo "record for $route should open on its route line, got: $(head -1 "$gw/gate/issue-410.md")" >&2
+    exit 1
+  }
+  gate_probe 0 "a $route record"
+done
+cat "$gw/gate/issue-410.md" >"$tmp/gate-none.md"
+require_text "$tmp/gate-none.md" "footprint re-check: exit 0"
+require_text "$tmp/gate-none.md" "FAKE re-check stderr"
+require_text "$tmp/gate-none.md" "merge test: none"
+
+gate_record "$tmp/g-done.json" "$tmp/no-urls" 0 0 --contract src/schema/
+expect_status 0 "record with --merge-test 0"
+require_text "$gw/gate/issue-410.md" "merge test: merge-test/0.md"
+require_text "$gw/gate/issue-410.md" "result: green"
+
+# A record naming a stop route: exit 0 on a successful write, and the probe counts it.
+gate_record "$tmp/g-done.json" "$tmp/one-url" 0 none
+expect_status 0 "record for an early-publish route"
+[[ "$(head -1 "$gw/gate/issue-410.md")" == "route: early-publish" ]] || {
+  echo "an early-publish record should open on route: early-publish" >&2
+  exit 1
+}
+gate_probe 1 "an early-publish record"
+gate_record "$tmp/g-done.json" "$tmp/no-urls" 1 none
+expect_status 0 "record for a recheck-failed route"
+[[ "$(head -1 "$gw/gate/issue-410.md")" == "route: recheck-failed" ]] || {
+  echo "a recheck-failed record should open on route: recheck-failed" >&2
+  exit 1
+}
+gate_probe 1 "a recheck-failed record"
+
+# A re-prompt writes no record: exit 3 and nothing on disk.
+rm -f "$gw/gate/issue-410.md"
+gate_record "$tmp/g-relwt.json" "$tmp/no-urls" 0 none
+expect_status 3 "record for a reprompt route"
+[[ -z "$(ls "$gw/gate")" ]] || {
+  echo "record wrote a gate file for a reprompt route: $(ls "$gw/gate")" >&2
+  exit 1
+}
+
+# A merge test record that isn't there, or has no result: line, is exit 3 with nothing written.
+gate_record "$tmp/g-done.json" "$tmp/no-urls" 0 7
+expect_status 3 "record naming a missing merge-test record"
+printf 'base: main\n' >"$gw/merge-test/1.md"
+gate_record "$tmp/g-done.json" "$tmp/no-urls" 0 1
+expect_status 3 "record naming a merge-test record with no result line"
+gate_record "$tmp/g-done.json" "$tmp/no-urls" 0 ../x
+expect_status 3 "record naming a merge-test path"
+[[ -z "$(ls "$gw/gate")" ]] || {
+  echo "record wrote a gate file after a refusal: $(ls "$gw/gate")" >&2
+  exit 1
+}
+gate_py record --wave-dir "$gw" --report "$tmp/g-done.json" --pr-urls "$tmp/no-urls" --recheck-exit 0 --recheck-output "$tmp/no-such" --merge-test none
+expect_status 3 "record with an unreadable --recheck-output"
+
 # --- #460: lane hand-backs. A lane whose worker outlives its turn returns
 # prose instead of its report, and handback.py is what tells the two apart. ---
 
