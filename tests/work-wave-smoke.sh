@@ -1109,6 +1109,23 @@ wave_state phase --probe "$tmp/probe.json"
 expect_prefix "phase: 6 reason: row 8:" "phase over a red record newer than a green one"
 rm "$wd/merge-test/2.md"
 
+# Issue #414's Rule, first perturbation: origin/DEFAULT moves one commit past a
+# green record's base:. Steps 7 and 8 lean on the probe for this, so it has to
+# answer 6 from row 9, not 7.
+# commit-tree, not commit: HEAD must stay put for the cases below.
+moved_sha="$(git -C "$repo" -c user.name=t -c user.email=t@t commit-tree -p "$base_sha" -m "base moves" "$base_sha^{tree}")"
+git -C "$repo" update-ref refs/remotes/origin/main "$moved_sha"
+wave_state probe --wave-dir "$wd" --root "$repo" --default main --pr-bundle "$tmp/bundle.json"
+expect_status 0 "probe after origin/main moved past a green record's base"
+cp "$tmp/out" "$tmp/probe.json"
+python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.exit(0 if (p["merge_test_matches"], p["merge_test_green"], p["base_current"]) == (True, True, False) else 1)' "$tmp/probe.json" || {
+  echo "a green record whose base is behind origin/main should probe matches true, green true, base_current false, got: $(cat "$tmp/probe.json")" >&2
+  exit 1
+}
+wave_state phase --probe "$tmp/probe.json"
+expect_prefix "phase: 6 reason: row 9:" "phase after origin/main moved past a green record's base"
+git -C "$repo" update-ref refs/remotes/origin/main "$base_sha"
+
 # PR #347 review: a failed lane and its held successor leave an empty merge set,
 # which no publish report or green record can ever satisfy. Step 8's report,
 # not the unmatched stop.
