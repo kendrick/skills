@@ -211,6 +211,19 @@ if [[ "$kind" == update || ("$kind" == contra && $amend -eq 1) ]]; then
       refuse "$note:$line_no: the flag names [[$target]], not $record" ;;
   esac
 fi
+# Supersede's flag names the old record; a --record that is that same record
+# would link the new line back at the one being replaced, and the lint passes it.
+if [[ "$kind" == contra && $supersedes_set -eq 1 ]]; then
+  case "$target" in
+    "$rec_base" | "$rec_base.md") refuse "$note:$line_no: --record is the record the flag supersedes, [[$target]]" ;;
+    *) [[ -z "$rec_id" || "$target" != "$rec_id" ]] ||
+      refuse "$note:$line_no: --record is the record the flag supersedes, [[$target]]" ;;
+  esac
+fi
+# A journal entry's source_refs are <scope-path>::<note-id> compounds, and
+# --update appends the bare note id.
+[[ "$kind" == journal && $update -eq 1 ]] &&
+  refuse "$note:$line_no: --update does not apply to a journal entry, whose source_refs are compound"
 stop_if_refused
 
 refs_line="" refs_new=""

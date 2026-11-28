@@ -5800,6 +5800,8 @@ cl_refuse "a missing record" 1 'EMEA dunning runs weekly.' --record _memory/deci
 cl_refuse "an update-existing target that names another record" 1 'The close lands on June 30.' --record "$cl_r1" --update
 cl_refuse "--amend on a memory candidate line" 1 'EMEA dunning runs weekly.' --record "$cl_r1" --amend
 cl_refuse "a contradiction with neither --amend nor --supersedes" 1 'The ledger closes in June.' --record "$cl_r3"
+cl_refuse "--supersedes with the record the flag supersedes" 1 'The ledger closes in June.' --record _memory/context/regional-ledger-open-through-September-Lm4OldCls4.md --supersedes 'September close'
+cl_refuse "--update on a journal candidate" 1 'Retiring a ledger moves its close date' --record "$cl_j/$cl_jrel" --update
 cl_refuse "--amend with --supersedes" 2 'The ledger closes in June.' --record "$cl_r3" --amend --supersedes 'September close'
 cl_rc=0
 bash "$cl" "$cl_s" --note "$cl_nrel" --record "$cl_r1" >/dev/null 2>&1 || cl_rc=$?
