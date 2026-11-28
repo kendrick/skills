@@ -7386,6 +7386,88 @@ if (require_text "$s363_copy" "$s363_new") 2>/dev/null; then
 fi
 require_text _maintenance/work-issue/RATIONALE.md "| 226 | Step 2's herdr start command ends in \`-- --model <model>\`"
 
+# --- #389: severity reads the opening bold run ---
+# The old regex read P1 off a P2 finding that said "not a P1", which re-fires adversarial-review at Step 8 item 1, and read P0 off a stray "P0", which trips the round cap's stop.
+cat >"$tmp/389-bundle.json" <<'JSON'
+{
+  "author": "kendrick",
+  "reactions": [],
+  "reviews": [],
+  "comments": [],
+  "threads": [
+    {"id": "PRRT_389a", "is_resolved": false, "root_created_at": "2026-09-17T16:40:00Z", "root_author": "someone-else",
+     "root_body": "**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Rename the helper**\n\nThis is not a P1, just naming.",
+     "root_comment_id": 3890000001, "root_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000001",
+     "last_comment_at": "2026-09-17T16:40:00Z", "last_comment_author": "someone-else", "last_comment_body": "x", "last_comment_id": 3890000001, "last_comment_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000001", "comments": []},
+    {"id": "PRRT_389b", "is_resolved": false, "root_created_at": "2026-09-17T16:40:00Z", "root_author": "someone-else",
+     "root_body": "**P2** Heading case drifts; a P0 elsewhere is unrelated.",
+     "root_comment_id": 3890000002, "root_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000002",
+     "last_comment_at": "2026-09-17T16:40:00Z", "last_comment_author": "someone-else", "last_comment_body": "x", "last_comment_id": 3890000002, "last_comment_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000002", "comments": []},
+    {"id": "PRRT_389c", "is_resolved": false, "root_created_at": "2026-09-17T16:40:00Z", "root_author": "someone-else",
+     "root_body": "**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub>  Rename the helper**\n\nThis is not a P1, just naming.",
+     "root_comment_id": 3890000003, "root_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000003",
+     "last_comment_at": "2026-09-17T16:40:00Z", "last_comment_author": "someone-else", "last_comment_body": "x", "last_comment_id": 3890000003, "last_comment_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000003", "comments": []},
+    {"id": "PRRT_389d", "is_resolved": false, "root_created_at": "2026-09-17T16:40:00Z", "root_author": "someone-else",
+     "root_body": "**<sub><sub>![P0 Badge](https://img.shields.io/badge/P0-red?style=flat)</sub></sub>  Data loss on rerun**\n\nThe write is not atomic.",
+     "root_comment_id": 3890000004, "root_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000004",
+     "last_comment_at": "2026-09-17T16:40:00Z", "last_comment_author": "someone-else", "last_comment_body": "x", "last_comment_id": 3890000004, "last_comment_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000004", "comments": []},
+    {"id": "PRRT_389e", "is_resolved": false, "root_created_at": "2026-09-17T16:40:00Z", "root_author": "someone-else",
+     "root_body": "**P1** text",
+     "root_comment_id": 3890000005, "root_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000005",
+     "last_comment_at": "2026-09-17T16:40:00Z", "last_comment_author": "someone-else", "last_comment_body": "x", "last_comment_id": 3890000005, "last_comment_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000005", "comments": []},
+    {"id": "PRRT_389f", "is_resolved": false, "root_created_at": "2026-09-17T16:40:00Z", "root_author": "someone-else",
+     "root_body": "See P1 above",
+     "root_comment_id": 3890000006, "root_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000006",
+     "last_comment_at": "2026-09-17T16:40:00Z", "last_comment_author": "someone-else", "last_comment_body": "x", "last_comment_id": 3890000006, "last_comment_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000006", "comments": []},
+    {"id": "PRRT_389g", "is_resolved": false, "root_created_at": "2026-09-17T16:40:00Z", "root_author": "someone-else",
+     "root_body": "<!-- codex-review-receipt:v1 -->\n**<sub><sub>![P1 Badge](https://img.shields.io/badge/P1-orange?style=flat)</sub></sub>  Guard is dead code**\n\nNothing calls it.",
+     "root_comment_id": 3890000007, "root_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000007",
+     "last_comment_at": "2026-09-17T16:40:00Z", "last_comment_author": "someone-else", "last_comment_body": "x", "last_comment_id": 3890000007, "last_comment_url": "https://github.com/kendrick/skills/pull/1#discussion_r3890000007", "comments": []}
+  ]
+}
+JSON
+s389_run() {
+  python3 "$1" review 1 --since 2026-09-17T16:00:00Z --author kendrick --input "$tmp/389-bundle.json"
+}
+s389_line() {
+  grep -Fq "thread PRRT_389$2 unresolved, created 2026-09-17T16:40:00Z, $3, reply-to " <<<"$1"
+}
+s389_got="$(s389_run "$run_state")" || { echo "#389: review --input should exit 0 on the severity bundle, got: $s389_got" >&2; exit 1; }
+[[ "$(head -n 1 <<<"$s389_got")" == findings ]] || { echo "#389: the severity bundle should read as findings, got: $s389_got" >&2; exit 1; }
+for s389_case in a:P2 b:P2 c:P1 d:P0 e:P1 f:- g:P1; do
+  s389_line "$s389_got" "${s389_case%%:*}" "${s389_case#*:}" || {
+    echo "#389: PRRT_389${s389_case%%:*} should read ${s389_case#*:}, got: $s389_got" >&2; exit 1; }
+done
+# Falsifier: the verbatim severity() from 25a7db5 swapped into a scratch copy must read the issue's Observed, P1 then P0.
+mkdir "$tmp/389-old"
+cat >"$tmp/389-old.py" <<'PY'
+def severity(body):
+    """P0, P1, or `-`. Codex writes the severity as the first bold run of a
+    finding's body. The triage rule reads that severity to settle an ambiguous
+    in-scope call, so the thread's line carries it."""
+    if not isinstance(body, str):
+        return "-"
+    for level in ("P0", "P1"):
+        if re.search(r"(?<![A-Za-z0-9])" + level + r"(?![A-Za-z0-9])", body):
+            return level
+    return "-"
+PY
+python3 - "$run_state" "$tmp/389-old.py" "$tmp/389-old/run-state.py" <<'PY'
+import sys
+src = open(sys.argv[1]).read()
+assert src.count("def severity(") == 1
+start = src.index("def severity(")
+end = src.index("\n\n\ndef ", start)
+open(sys.argv[3], "w").write(src[:start] + open(sys.argv[2]).read().rstrip("\n") + src[end:])
+PY
+s389_old="$(s389_run "$tmp/389-old/run-state.py")" || { echo "#389: the scratch copy with the old severity() should still run, got: $s389_old" >&2; exit 1; }
+s389_line "$s389_old" a P1 && s389_line "$s389_old" b P0 || {
+  echo "#389: the old regex should read PRRT_389a as P1 and PRRT_389b as P0, got: $s389_old" >&2; exit 1; }
+require_text work-issue/references/triage.md "\`run-state.py\`'s deciding line is no substitute: it marks thread lines only, so a finding in a review body or a pull-request comment gets no marker from it."
+refute_text work-issue/references/triage.md "anywhere in the body"
+require_text work-issue/references/triage.md "Write \`blocking\` where the finding says it blocks merge in words rather than a badge"
+require_text _maintenance/work-issue/RATIONALE.md "| 228 | "
+
 # --- liveness pooling at MERGE_ROWS ---
 # #436: a pool group stops taking merges at the move whose pooled rows would
 # pass MERGE_ROWS, and starts a new group there. No other model here reaches

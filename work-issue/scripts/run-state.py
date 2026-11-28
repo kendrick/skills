@@ -636,15 +636,26 @@ def is_bare_approval(body):
 
 
 def severity(body):
-    """P0, P1, or `-`. Codex writes the severity as the first bold run of a
-    finding's body. The triage rule reads that severity to settle an ambiguous
-    in-scope call, so the thread's line carries it."""
+    """P0, P1, P2, or `-`, read from the bold run that opens a finding's body.
+
+    Codex writes the severity as a badge or word inside the first `**...**` of
+    the body, past any leading HTML comment (`visible_opening`). The run ends
+    at the first `**` on that line, and the first P0, P1, or P2 token inside
+    it decides. A body that doesn't open with `**`, or whose opening `**`
+    never closes on that line, reads `-`. Matching anywhere in the body read
+    a P2 that said "not a P1" as P1 and one that said "a P0 elsewhere" as P0
+    (#389)."""
     if not isinstance(body, str):
         return "-"
-    for level in ("P0", "P1"):
-        if re.search(r"(?<![A-Za-z0-9])" + level + r"(?![A-Za-z0-9])", body):
-            return level
-    return "-"
+    text = visible_opening(body)
+    if not text.startswith("**"):
+        return "-"
+    run = text[2:].split("\n", 1)[0]
+    end = run.find("**")
+    if end < 0:
+        return "-"
+    found = re.search(r"(?<![A-Za-z0-9])P[012](?![A-Za-z0-9])", run[:end])
+    return found.group(0) if found else "-"
 
 
 def require_keys(obj, keys, label, problems):
