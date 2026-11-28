@@ -2549,6 +2549,13 @@ gate_report "$tmp/g-nopr.json" 'pr=-'
 expect_route "$tmp/g-nopr.json" "$tmp/no-urls" 0 reprompt 1 "a done report with no pr key"
 gate_report "$tmp/g-phase.json" 'phase="publish"'
 expect_route "$tmp/g-phase.json" "$tmp/no-urls" 0 reprompt 1 "a done report whose phase is publish"
+# An array that is missing or mistyped is a report handback.py would not save,
+# so it routes reprompt rather than exit 3, and early-publish still wins.
+gate_report "$tmp/g-fcstr.json" 'files_changed="src/a.py"'
+expect_route "$tmp/g-fcstr.json" "$tmp/no-urls" 0 reprompt 1 "files_changed as a string"
+gate_report "$tmp/g-nocc.json" 'contract_changed=-'
+expect_route "$tmp/g-nocc.json" "$tmp/no-urls" 0 reprompt 1 "a report with no contract_changed"
+expect_route "$tmp/g-fcstr.json" "$tmp/one-url" 0 early-publish 1 "files_changed as a string with a URL"
 
 # Contract paths: a directory (trailing /) holds what is inside it, and only that.
 gate_report "$tmp/g-sib.json" 'files_changed=["src/schema.py"]'
@@ -2664,6 +2671,14 @@ gate_record "$tmp/g-relwt.json" "$tmp/no-urls" 0 none
 expect_status 3 "record for a reprompt route"
 [[ -z "$(ls "$gw/gate")" ]] || {
   echo "record wrote a gate file for a reprompt route: $(ls "$gw/gate")" >&2
+  exit 1
+}
+
+# A mistyped array is a reprompt route too: exit 3, nothing written.
+gate_record "$tmp/g-fcstr.json" "$tmp/no-urls" 0 none
+expect_status 3 "record for a report with files_changed as a string"
+[[ -z "$(ls "$gw/gate")" ]] || {
+  echo "record wrote a gate file for a mistyped files_changed: $(ls "$gw/gate")" >&2
   exit 1
 }
 

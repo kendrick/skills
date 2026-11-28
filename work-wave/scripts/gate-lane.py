@@ -7,7 +7,8 @@
 `classify` prints `contract-change: <paths>` (or `none`) and `route: <route>`,
 and writes nothing. A `files_changed` entry is a contract change when it
 equals a `--contract` path or sits inside one ending in `/`; every
-`contract_changed` entry is one. The route is the first of these that matches:
+`contract_changed` entry is one; an array that is missing or not a list of
+strings contributes nothing. The route is the first of these that matches:
 `early-publish` (`pr` non-null, or a non-blank line in --pr-urls), `reprompt`
 (`handback.terminal_report` would not save the report as this lane's build
 report), `recheck-failed` (--recheck-exit non-zero), else the report's
@@ -84,10 +85,6 @@ def load_report(path):
     lane = report.get("lane")
     if not isinstance(lane, str) or not re.fullmatch(r"issue-[1-9][0-9]*", lane):
         raise Fail(f"{path}: lane {lane!r} does not look like issue-N")
-    for key in ("files_changed", "contract_changed"):
-        v = report.get(key)
-        if not isinstance(v, list) or not all(isinstance(i, str) for i in v):
-            raise Fail(f"{path}: {key} is not a list of strings")
     return report, text
 
 
@@ -97,9 +94,16 @@ def reprompt(report, text):
     return handback.terminal_report(text, report["lane"], "build") is None
 
 
+def strings(report, key):
+    # A malformed array routes reprompt (or early-publish) rather than exit 3,
+    # so it must not crash the contract-change line; it contributes nothing.
+    v = report.get(key)
+    return v if isinstance(v, list) and all(isinstance(i, str) for i in v) else []
+
+
 def contract_change(report, contracts):
-    hit = set(report["contract_changed"])
-    for path in report["files_changed"]:
+    hit = set(strings(report, "contract_changed"))
+    for path in strings(report, "files_changed"):
         for c in contracts:
             if (footprints.path_within(path, c) if c.endswith("/") else path == c):
                 hit.add(path)
