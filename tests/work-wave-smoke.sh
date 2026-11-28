@@ -2697,6 +2697,21 @@ expect_status 3 "record naming a merge-test path"
 gate_py record --wave-dir "$gw" --report "$tmp/g-done.json" --pr-urls "$tmp/no-urls" --recheck-exit 0 --recheck-output "$tmp/no-such" --merge-test none
 expect_status 3 "record with an unreadable --recheck-output"
 
+# A gate/ that is a symlink would let the record replace a file outside the
+# wave dir (PR #501 review), so record refuses it and the target stays as it was.
+symwave="$tmp/symwave"
+mkdir -p "$symwave" "$tmp/outside"
+lane=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["lane"])' "$tmp/g-done.json")
+printf 'unrelated user data\n' >"$tmp/outside/$lane.md"
+ln -s "$tmp/outside" "$symwave/gate"
+gate_py record --wave-dir "$symwave" --report "$tmp/g-done.json" --pr-urls "$tmp/no-urls" --recheck-exit 0 \
+  --recheck-output "$tmp/recheck-out" --merge-test none
+expect_status 3 "record into a symlinked gate/"
+[[ "$(cat "$tmp/outside/$lane.md")" == "unrelated user data" ]] || {
+  echo "record wrote through a symlinked gate/: $(cat "$tmp/outside/$lane.md")" >&2
+  exit 1
+}
+
 # Prose pins. Without the precedence sentence a conductor reading the table
 # can still route a report that matches two rows either way (ledger row 76).
 require_text "$skill" "\`gate-lane.py classify\` takes the first route that matches, in this order: \`early-publish\`, \`reprompt\`, \`recheck-failed\`, then the report's \`status\`."

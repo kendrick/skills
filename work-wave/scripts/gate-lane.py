@@ -26,7 +26,8 @@ Exit 0 on done, stopped, failed, or refused (and on any record written). Exit
 reprompt) printed on stdout, not a validator failure, so stderr stays empty.
 Exit 3 follows the validator convention: usage, an unreadable input, a `status` outside
 the four, a `lane` that isn't issue-N, a merge-test record that is missing or
-has no `result:` line, or `record` on a reprompt route. Stdlib only.
+has no `result:` line, `record` on a reprompt route, or `record` into a
+`gate/` that is a symlink. Stdlib only.
 """
 import argparse
 import importlib.util
@@ -154,6 +155,10 @@ def run(args):
     text += merge_test_line(args.wave_dir, args.merge_test) + "\n"
     gate = Path(args.wave_dir, "gate")
     path = gate / f"{report['lane']}.md"
+    # write_atomic follows a symlinked gate/, so the record would replace a
+    # file outside the wave dir (PR #501 review).
+    if gate.is_symlink():
+        raise Fail(f"{gate} is a symlink; refusing to write the gate record through it")
     try:
         gate.mkdir(parents=True, exist_ok=True)
         # Replace in one rename: a torn record that doesn't open on a route
