@@ -187,21 +187,21 @@ For each candidate the user approves:
    ```
    `--status` defaults to `proposed`. On exit 1 nothing was written: fix what each stderr line names and rerun. Every `applies_to` and `owners` facet uses a prefix `memory-bank.yaml` lists under `facet_prefixes`, so add a new prefix there first. Until `--to-ltm` runs, a scope still holding `schema: 2` records fails `ltm validate`.
 2. **Fill the title and body** at the printed path: every `{{...}}` placeholder the script left, from the approved candidate.
-3. **Rewrite the candidate line** in the source note to a wiki link:
-   - `[memory candidate: <scope>] <claim>` → `[[<record-filename-without-ext>|memory]] <claim>`
-   - `[memory candidate: update existing [[<target>|<name>]]] <claim>` → `[[<target>|memory — updated]] <claim>`
-   - `[journal candidate: <pattern>]` → `[[<relative-path-to-journal-entry>|journal]] <pattern>`
-4. **For "update existing" crystallizations**:
-   - Append the source note's `id` to the target record's `source_refs`.
-   - Amend the target record's body. Mark new content inline with `(added YYYY-MM-DD, <note-id>)` so the next reader can trace which source contributed which passage.
-   - Keep the original `date` field. Only bump it if the core claim has materially changed — at which point consider whether the old record should be `status: superseded` and a new record created instead.
+3. **Rewrite the candidate line** with `crystallize-line.sh`; `--update` (update existing) appends the note's `id` to `source_refs`:
+   ```bash
+   bash <skill-path>/scripts/crystallize-line.sh <scope-root> --note <note-path> --line <n> --record <record-path> [--update]
+   ```
+   The line becomes `[[<record-basename>|memory]] <claim>` (`|memory — updated` for update existing) or `[[<journal-entry-relative-path>|journal]] <pattern>`. It also lowers the note's `unpromoted_candidates`, so leave that count alone. Exit 1 writes nothing; stderr names the fix.
+4. **For "update existing"**:
+   - Amend the target record's body. Mark new content inline with `(added YYYY-MM-DD, <note-id>)` to trace each passage.
+   - Keep `date` unless the core claim has materially changed; then consider superseding it with a new record.
 
 #### Resolving a Contradiction
 
 A `[contradicts accepted: ...]` flag has three outcomes, and the user picks one per flag:
 
-- **Amend.** The record was right but incomplete. Take the update-existing path above against the flagged record, and rewrite the line to `[[<target>|memory — updated]]`.
-- **Supersede.** The record is now wrong. Create the replacement, set the old record's `status: superseded` and its `superseded_by`, set the new record's `supersedes`, and rewrite the line to `[[<new-record>|memory — supersedes <old-label>]]`.
+- **Amend.** The record was right but incomplete. Update it as for update existing, with `--amend --update`.
+- **Supersede.** The record is now wrong. Create the replacement. When `ltm` is on `PATH` and both records carry `schema: 1`, run `ltm supersede <old-id> <new-id>`; otherwise set the old record's `status: superseded` and `superseded_by` and the new one's `supersedes` by hand. Either way, pass the replacement as `--record` and `--supersedes <old-label>`.
 - **Dismiss.** They don't actually conflict, or the new statement is the mistaken one. Append `| dismissed: <reason, and who decided>` and leave everything else where it is.
 
 **A dismissed flag stays in the note permanently.** It is the record that someone looked at this and decided it was nothing, which is what stops the next four notes from re-flagging the same non-conflict.

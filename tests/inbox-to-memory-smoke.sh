@@ -421,6 +421,10 @@ fi
 # The skill has to name the scripts it runs, or nothing invokes them in the field.
 require_text inbox-to-memory/SKILL.md "scripts/lint-scope.sh"
 require_text inbox-to-memory/SKILL.md "scripts/stamp-confirmed.sh"
+require_text inbox-to-memory/SKILL.md 'scripts/crystallize-line.sh <scope-root> --note <note-path> --line <n> --record <record-path>'
+require_text inbox-to-memory/SKILL.md 'ltm supersede <old-id> <new-id>'
+require_text inbox-to-memory/SKILL.md 'carry `schema: 1`'
+require_text inbox-to-memory/SKILL.md '`ltm` is on `PATH`'
 
 # Scaffold mode has to name the script it runs to stamp a minted file, because
 # an agent that hand-computes the hash instead is the exact drift this key
@@ -5849,6 +5853,38 @@ cl_ok "Supersede form" 'The ledger closes in June.' \
 
 # The project line is now rewritten, so a second call on it is refused.
 cl_refuse "a line this script already rewrote" 1 'EMEA dunning runs weekly.' --record "$cl_r1"
+
+# Supersede's record edits go to ltm once the scope is migrated (row 102): the
+# lint and ltm validate both have to pass after ltm supersede and the script.
+if command -v ltm >/dev/null 2>&1; then
+  cl_l="$cl_tmp/ltm/scope"
+  lm_stage "$cl_l"
+  cp "$lm_map" "$cl_tmp/ltm/scope.facets.yaml"
+  bash inbox-to-memory/scripts/migrate-scope.sh "$cl_l" --to-ltm --facet-map "$cl_tmp/ltm/scope.facets.yaml" --apply >/dev/null 2>&1 ||
+    cl_fail "ltm case setup: migrate-scope.sh --to-ltm --apply failed"
+  cl_new="$(bash inbox-to-memory/scripts/new-record.sh "$cl_l" --type Decision --slug ledger-per-region --note Lm0BilRev0 --status accepted)" ||
+    cl_fail "ltm case setup: new-record.sh failed"
+  cl_newid="$(sed -n "s/^id: '\(.*\)'$/\1/p" "$cl_l/$cl_new")"
+  (cd "$cl_l" && ltm supersede Lm1EmeLdg1 "$cl_newid" >/dev/null) || cl_fail "ltm supersede Lm1EmeLdg1 $cl_newid failed"
+  cl_lnote="$cl_l/$cl_nrel"
+  awk '
+    /^## Raw Content/ { print "- [contradicts accepted: [[emea-invoices-use-shared-ledger-Lm1EmeLdg1|shared ledger]]] One ledger per region."; print "" }
+    /^unpromoted_candidates:/ { print "unpromoted_candidates: 1"; next }
+    { print }
+  ' "$cl_lnote" >"$cl_tmp/ltm/n" && cat "$cl_tmp/ltm/n" >"$cl_lnote"
+  cl_n="$(grep -nF -- 'One ledger per region.' "$cl_lnote" | head -1 | cut -d: -f1)"
+  cl_rc=0
+  cl_err="$(bash "$cl" "$cl_l" --note "$cl_nrel" --line "$cl_n" --record "$cl_new" --supersedes 'shared ledger' 2>&1 >/dev/null)" || cl_rc=$?
+  [[ "$cl_rc" == 0 ]] || cl_fail "the ltm supersede case exited $cl_rc: $cl_err"
+  cl_got="$(sed -n "${cl_n}p" "$cl_lnote")"
+  cl_want="- [[ledger-per-region-$cl_newid|memory — supersedes shared ledger]] One ledger per region."
+  [[ "$cl_got" == "$cl_want" ]] || cl_fail "the ltm supersede case wrote '$cl_got', not '$cl_want'"
+  cl_out="$(bash "$lint" "$cl_l" --drained 2>&1 || true)"
+  grep -qx 'failures: 0' <<<"$cl_out" || cl_fail "ltm supersede case: lint-scope.sh --drained did not print failures: 0"$'\n'"$cl_out"
+  (cd "$cl_l" && ltm validate . >/dev/null 2>&1) || cl_fail "ltm validate failed after ltm supersede and the script"
+else
+  echo "crystallize-line.sh: ltm not on PATH, skipping the ltm supersede case (row 102)"
+fi
 
 rm -rf "$cl_tmp"
 [[ "$cl_bad" == 0 ]] || exit 1
