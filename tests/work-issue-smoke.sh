@@ -108,6 +108,7 @@ require_file tests/fixtures/work-issue/probes/row-13-prepr-repair-clean.json
 # since the round, a repair since the round, and two failed rounds in a row.
 require_file tests/fixtures/work-issue/probes/row-10-repair-needed.json
 require_file tests/fixtures/work-issue/probes/row-10-failed-twice.json
+require_file tests/fixtures/work-issue/probes/row-10-failed-twice-answered.json
 # Every row answered, the queue not yet posted: Step 8 item 4 still owed.
 require_file tests/fixtures/work-issue/probes/row-17-deferred-owed.json
 # A worker's plan_concerns row queued at Step 4, before any triage round: the
@@ -1932,7 +1933,7 @@ declare -a probe_cases=(
   "row-01:done" "row-01-queued:stop" "row-02:wait" "row-03:stop" "row-04:0" "row-05:0" "row-05-gated:0" "row-06:0"
   "row-07:2" "row-07-isolation-incomplete:1" "row-07-committed-unreported:stop" "row-07-committed-unreported-herdr:stop" "row-07-herdr-absent:2" "row-21:wait" "row-08:3" "row-09:3" "row-10:4" "row-11:4" "row-11-trigger-unrecorded:4" "row-12:5" "row-13:5"
   "row-14:6" "row-15:6" "row-16:7" "row-17:8" "row-17-queued:8" "row-17-postpush:8" "row-17-pushed-item1-pending:8" "row-17-pushed-item1-findings:8" "row-17-pushed-refire-findings:8" "row-17-pushed-refire-pending:8" "row-17-item1-redteam-repaired:8" "row-17-item1-redteam-refire:8" "row-10-item1-failed-conflict:4" "row-10-item1-failed-rebase:4"
-  "row-10-repair-unverified:4" "row-10-repair-needed:4" "row-10-failed-twice:stop" "row-13-prepr-repair-clean:5" "row-16-earlier-queued:8" "row-17-review-repair-unpushed:8" "row-17-deferred-owed:8" "row-17-worker-queue:8" "row-18-answered:done" "row-18:done"
+  "row-10-repair-unverified:4" "row-10-repair-needed:4" "row-10-failed-twice:stop" "row-10-failed-twice-answered:4" "row-13-prepr-repair-clean:5" "row-16-earlier-queued:8" "row-17-review-repair-unpushed:8" "row-17-deferred-owed:8" "row-17-worker-queue:8" "row-18-answered:done" "row-18:done"
   "row-17-repair-advisory-only:8" "row-17-repair-blocking:8" "row-17-repair-blocking-settled:8" "row-17-repair-diff-trigger:8"
   "row-10-over-budget:stop" "row-11-over-budget:stop" "row-16-over-budget:stop" "row-16-over-budget-queued:8" "row-17-over-budget:8" "row-17-over-budget-pushed:stop"
   "row-16-under-cap:7" "row-17-review-cap:8" "row-16-cap-blocker:stop" "row-17-cap-replies-owed:8"
@@ -3569,6 +3570,48 @@ touch -t 202609200400 "$rt/reports/redteam-repair-1.json"
 expect_field "with a repair newer than the failed round" repair_after_last_round true "$rt" "$lab_repo"
 touch -t 202609200000 "$rt/reports/redteam-repair-1.json"
 expect_field "with a repair older than the failed round" repair_after_last_round false "$rt" "$lab_repo"
+
+# #327: a `redteam-continue <k>` line in continue.log is the human's answer to
+# row 10's two-failed-rounds stop, and it buys round k+1 only. Each case hands
+# phase the fields probe gathered off disk and asserts the line phase prints
+# from them.
+ra="$(new_run redteam-answer)"
+mkdir -p "$ra/redteam" "$ra/reports"
+echo '{"claims": [{"verdict": "NOT_REPRODUCED"}]}' >"$ra/redteam/round-1.json"
+echo '{"claims": [{"verdict": "NOT_REPRODUCED"}]}' >"$ra/redteam/round-2.json"
+echo '{}' >"$ra/reports/redteam-repair-2.json"
+touch -t 202609200100 "$ra/redteam/round-1.json"
+touch -t 202609200200 "$ra/redteam/round-2.json"
+touch -t 202609200300 "$ra/reports/redteam-repair-2.json"
+# LABEL WANT PHASE: redteam_stop_answered on $ra is WANT, and
+# row-10-failed-twice.json with the gathered answer and repair order merged in
+# gives PHASE.
+answer_phase() {
+  expect_field "$1" redteam_stop_answered "$2" "$ra" "$lab_repo"
+  run_probe "$ra" "$lab_repo" >"$tmp/answer-gathered.json" || {
+    echo "probe on $ra should exit 0, got: $(cat "$tmp/probe-stderr")" >&2; exit 1; }
+  python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); g=json.load(open(sys.argv[2])); p.update({k: g[k] for k in ("redteam_stop_answered", "repair_after_last_round")}); json.dump(p,open(sys.argv[3],"w"))' \
+    "$probes_dir/row-10-failed-twice.json" "$tmp/answer-gathered.json" "$tmp/answer-phase.json"
+  expect_phase "#327 $1" "$3" "$(python3 "$run_state" phase --probe "$tmp/answer-phase.json")"
+}
+row10_stop="phase: stop reason: row 10: two red-team rounds in a row failed"
+answer_phase "with two failed rounds and no continue.log" false "$row10_stop"
+echo 'redteam-continue 2' >"$ra/redteam/continue.log"
+answer_phase "with continue.log naming the newest failed round" true "phase: 4 reason: row 10: the newest red-team round failed and a repair followed it; run round k+1"
+echo 'redteam-continue 1' >"$ra/redteam/continue.log"
+answer_phase "with continue.log naming an older round" false "$row10_stop"
+# A typo is null, because reading it as false would re-stop a run the human
+# released.
+echo 'redteam-continue two' >"$ra/redteam/continue.log"
+answer_phase "with a malformed continue.log line" null "phase: stop reason: unknown probe fields: redteam_stop_answered"
+grep -Fq "run-state: probe: redteam_stop_answered: continue.log:1: expected 'redteam-continue <k>'" "$tmp/probe-stderr" || {
+  echo "a malformed continue.log line should be named on stderr, got: $(cat "$tmp/probe-stderr")" >&2; exit 1; }
+# The answer named round 2. Round 3 is now the newest, no line names it, so a
+# failed round 3 stops again.
+echo 'redteam-continue 2' >"$ra/redteam/continue.log"
+echo '{"claims": [{"verdict": "NOT_REPRODUCED"}]}' >"$ra/redteam/round-3.json"
+touch -t 202609200400 "$ra/redteam/round-3.json"
+answer_phase "with round 3 failed after an answer for round 2" false "$row10_stop"
 
 # A round fails on its parsed fields, never its text (#214). A reproducer that
 # greps these docs pastes NOT_REPRODUCED into a verdict's output, and the old
@@ -7474,8 +7517,10 @@ require_text _maintenance/work-issue/RATIONALE.md "| 228 | "
 # that limit in seconds, and merge-limit.json reaches it four times. It's
 # write-order.json with every step but 4 made terminal and Step 4's effect
 # emptied. Its pinned output came from resume_checks.py as it stood before
-# #436. Pooling past the limit, or checking the limit only once a group is
-# pooled, prints a different probe on the 4 row 10 cycle.
+# #436. #327 re-pinned it for the redteam_stop_answered key, which moved the
+# printed probe to an answered state on the same 4 row 10 cycle. Pooling past
+# the limit, or checking the limit only once a group is pooled, prints a
+# different probe on the 4 row 10 cycle.
 merge_dir=tests/fixtures/work-issue/liveness
 logic_run "$crash_checks" liveness "$merge_dir/merge-limit.json" "$tmp/live-merge"
 if [[ "$(cat "$tmp/live-merge.status")" != deferred ]]; then
