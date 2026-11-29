@@ -3593,7 +3593,7 @@ def cmd_left_out(args):
             return fail(f"{name}: ledger.py state printed no JSON list: {e}")
         for row in rows:
             if isinstance(row, dict) and row.get("outcome") in ("LISTED", "ESCALATED"):
-                carried.setdefault(f"{name}/{row.get('id')}", row)
+                carried.setdefault(f"{name}/{row.get('id')}", (row, review_dir))
 
     def entry_key(rest):
         token = (rest.split() or [""])[0]
@@ -3635,16 +3635,20 @@ def cmd_left_out(args):
             queued.add(m.group(1))
 
     add, rows_out = [], []
-    for key, row in carried.items():
+    for key, (row, review_dir) in carried.items():
         claim, repro = flat(row.get("claim")), row.get("repro_command")
-        repro = None if repro is None else flat(repro)
+        if repro is not None and ("\n" in str(repro) or "\r" in str(repro)):
+            # Joining the lines would publish a different command, so point at the ledger that holds the exact one.
+            span = f"multi-line; run it from {review_dir}/ledger.jsonl"
+        else:
+            span = _code_span(None if repro is None else str(repro))
         if key not in body_keys:
-            add.append(f"- adversarial-review: {key} {claim} (repro: {_code_span(repro)})")
+            add.append(f"- adversarial-review: {key} {claim} (repro: {span})")
         if row.get("outcome") == "LISTED" and key not in queued:
             top += 1
             # An unescaped `|` would split the row into extra cells.
-            c, span = claim.replace("|", "\\|"), _code_span(repro).replace("|", "\\|")
-            rows_out.append(f'| {top} | adversarial-review | `{key}`: "{c}" (repro: {span}) | listed advisory | `file-issue` — {c} | queued |')
+            c, cell = claim.replace("|", "\\|"), span.replace("|", "\\|")
+            rows_out.append(f'| {top} | adversarial-review | `{key}`: "{c}" (repro: {cell}) | listed advisory | `file-issue` — {c} | queued |')
 
     sys.stdout.write("".join(f"{line}\n" for line in ["add:", *add, "remove:", *remove, "queue:", *rows_out]))
     return 0
