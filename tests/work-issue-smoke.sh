@@ -7629,6 +7629,19 @@ refute_text work-issue/SKILL.md "\`start\` lines outnumber its \`end\` lines"
 require_text _maintenance/work-issue/RATIONALE.md "| Counting a label's \`start\` and \`end\` lines to decide whether it's open | Row 230."
 require_text _maintenance/work-issue/RATIONALE.md "| 230 | "
 
+# --- #278: a queued advisory is matched by its finding id ---
+# Two advisories can share a repro command (a whole-suite run), and matching on it left the second one
+# unqueued, out of reach of the `queue_unfiled_rows` hold. Both sites and triage must name the same key.
+s278_clause='matched by that `<review>/<id>` key and never by its repro command'
+require_text work-issue/SKILL.md "$s278_clause"
+require_text work-issue/references/triage.md "$s278_clause"
+[[ "$(grep -c -F -- "$s278_clause" work-issue/SKILL.md)" == 2 ]] || { echo "#278: Step 5 item 5 and Step 8 item 1 should each carry the key clause" >&2; exit 1; }
+refute_text work-issue/SKILL.md "matched by its repro command"
+refute_text work-issue/references/triage.md "matched by its repro command"
+require_text work-issue/references/triage.md "Finding opens with the key \`<review>/<id>\` in backticks"
+require_text _maintenance/work-issue/RATIONALE.md "| Matching an already-queued advisory by its repro command | Row 231."
+require_text _maintenance/work-issue/RATIONALE.md "| 231 | "
+
 # --- liveness pooling at MERGE_ROWS ---
 # #436: a pool group stops taking merges at the move whose pooled rows would
 # pass MERGE_ROWS, and starts a new group there. No other model here reaches
