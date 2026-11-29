@@ -7585,6 +7585,26 @@ python3 "$run_state" stamp --timing "$s403" 7 start --now 2026-01-01T12:00:00Z 2
 s403_status=$?
 set -e
 [[ "$s403_status" == "3" ]] || s403_fail "(e): stamp with a directory as --timing should exit 3, got: $s403_status"
+# A space-separated --now parses as a timestamp but splits into extra fields
+# once written, which leaves a log `budget` rejects.
+cp "$s403/e2.log" "$s403/e.before"
+set +e
+s403_stamp e2 2 start --now '2026-01-01 12:00:00+00:00' 2>"$s403/e.err"
+s403_status=$?
+set -e
+[[ "$s403_status" == "3" ]] || s403_fail "(e): stamp with a spaced --now should exit 3, got: $s403_status"
+[[ "$(wc -l <"$s403/e.err" | tr -d ' ')" == "1" && "$(head -c 10 "$s403/e.err")" == "run-state:" ]] \
+  || s403_fail "(e): stamp with a spaced --now should write one 'run-state:' line on stderr, got: $(cat "$s403/e.err")"
+cmp -s "$s403/e2.log" "$s403/e.before" || s403_fail "(e): stamp with a spaced --now should leave the log byte-identical"
+# A leading CR survives `parse_ts`'s strip but ends the written line early.
+set +e
+s403_stamp e2 2 start --now $'\r2026-01-01T12:00:00Z' 2>"$s403/e.err"
+s403_status=$?
+set -e
+[[ "$s403_status" == "3" ]] || s403_fail "(e): stamp with a leading-CR --now should exit 3, got: $s403_status"
+[[ "$(wc -l <"$s403/e.err" | tr -d ' ')" == "1" && "$(head -c 10 "$s403/e.err")" == "run-state:" ]] \
+  || s403_fail "(e): stamp with a leading-CR --now should write one 'run-state:' line on stderr, got: $(cat "$s403/e.err")"
+cmp -s "$s403/e2.log" "$s403/e.before" || s403_fail "(e): stamp with a leading-CR --now should leave the log byte-identical"
 # (f) A missing log reads as empty: `end` creates nothing, `start` creates it.
 s403_stamp f 1 end --now 2026-01-01T09:00:00Z || s403_fail "(f): stamp 1 end should exit 0 on a missing log"
 [[ ! -e "$s403/f.log" ]] || s403_fail "(f): stamp 1 end should create no log"

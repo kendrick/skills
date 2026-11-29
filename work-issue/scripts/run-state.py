@@ -2977,7 +2977,15 @@ def cmd_stamp(args):
         problems.append(f"expected 'start' or 'end', got {args.kind!r}")
     now = args.now
     if now is not None:
-        parse_ts(now, "--now", problems)
+        # `parse_ts` strips its input and reads `2026-01-01 09:00:00+00:00`
+        # too, but `pair_timing_log` splits the log into lines and each line
+        # on whitespace. A `--now` holding either kind of break, a leading CR
+        # included, reads back as malformed lines, and every later `budget`
+        # and `stamp` exits 3.
+        if now.splitlines() != [now] or now.split() != [now]:
+            problems.append(f"--now: {now!r} is not one token free of whitespace and line breaks")
+        else:
+            parse_ts(now, "--now", problems)
     else:
         now = show_ts(datetime.now(timezone.utc))
     if problems:
