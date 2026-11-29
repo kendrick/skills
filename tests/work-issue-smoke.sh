@@ -7642,6 +7642,101 @@ require_text work-issue/references/triage.md "Finding opens with the key \`<revi
 require_text _maintenance/work-issue/RATIONALE.md "| Matching an already-queued advisory by its repro command | Row 231."
 require_text _maintenance/work-issue/RATIONALE.md "| 231 | "
 
+# --- #409: left-out reads the ledger, not the prose ---
+# Steps 5 and 8 worked out the "Left out" and queue.md sets by reading prose, and an entry
+# missed that way ships an advisory nobody announced. left-out computes both from ledger.py.
+s409="$tmp/s409"
+s409_fx=tests/fixtures/work-issue/left-out
+s409_fail() { echo "#409 $1" >&2; exit 1; }
+for s409_ledger in build superseded repair; do
+  python3 adversarial-review/scripts/ledger.py validate --ledger "$s409_fx/$s409_ledger.jsonl" >/dev/null \
+    || s409_fail "fixture $s409_ledger.jsonl should pass ledger.py validate"
+done
+s409_reset() {
+  rm -rf "$s409/wt"
+  mkdir -p "$s409/wt/run/redteam"
+  cp "$s409_fx/body.md" "$s409/wt/body.md"
+  cp "$s409_fx/queue.md" "$s409/wt/run/queue.md"
+}
+# s409_review <state file> <review> <fixture ledger>: the review's run dir, and a state file naming it relatively.
+s409_review() {
+  mkdir -p "$s409/wt/.adversarial-review/runs/$2"
+  [[ -z "$3" ]] || cp "$s409_fx/$3.jsonl" "$s409/wt/.adversarial-review/runs/$2/ledger.jsonl"
+  printf '.adversarial-review/runs/%s/\nblocking (REPRODUCED): 0 UNVERIFIED: 0\n' "$2" >"$s409/wt/run/redteam/$1"
+}
+s409_left() {
+  set +e
+  (cd "$s409/wt" && python3 "${1:-$repo_root/$run_state}" left-out --run-dir run --pr-body body.md) >"$s409/out" 2>"$s409/err"
+  s409_status=$?
+  set -e
+}
+s409_block() { awk -v h="$1:" '$0 == "add:" || $0 == "remove:" || $0 == "queue:" { on = ($0 == h); next } on' "$s409/out"; }
+s409_has() { [[ "$(s409_block "$1")" == *"$2"* ]]; }
+s409_refused() {
+  [[ "$s409_status" == 3 ]] || s409_fail "$1: should exit 3, got $s409_status: $(cat "$s409/out")"
+  [[ ! -s "$s409/out" ]] || s409_fail "$1: should print nothing on stdout, got: $(cat "$s409/out")"
+  [[ "$(wc -l <"$s409/err" | tr -d ' ')" == 1 && "$(head -c 10 "$s409/err")" == "run-state:" ]] \
+    || s409_fail "$1: should write one 'run-state:' line on stderr, got: $(cat "$s409/err")"
+}
+# (a) The first falsifier: build/F-1 left the ledger, so its body entry goes.
+s409_reset; s409_review ar-state.txt build superseded; s409_left
+[[ "$s409_status" == 0 ]] || s409_fail "(a): should exit 0, got $s409_status: $(cat "$s409/err")"
+s409_has remove "- adversarial-review: build/F-1 " || s409_fail "(a): build/F-1 should be under remove:, got: $(cat "$s409/out")"
+# (b) The second falsifier: F-1 and F-2 share a repro command, and only F-1 is in the body and the queue.
+s409_reset; s409_review ar-state.txt build build; s409_left
+[[ "$s409_status" == 0 ]] || s409_fail "(b): should exit 0, got $s409_status: $(cat "$s409/err")"
+[[ "$(head -n 1 "$s409/out")" == "add:" ]] || s409_fail "(b): output should open with add:, got: $(cat "$s409/out")"
+s409_has add "build/F-2" || s409_fail "(b): build/F-2 should be under add:, got: $(cat "$s409/out")"
+s409_has add "build/F-1" && s409_fail "(b): build/F-1 is in the body and should not be under add:"
+s409_has add "- adversarial-review: build/F-3 " || s409_fail "(b): escalated build/F-3 should be under add:, got: $(cat "$s409/out")"
+s409_has queue "build/F-1" && s409_fail "(b): build/F-1 is queued already and should not be under queue:"
+s409_has queue "build/F-3" && s409_fail "(b): escalated build/F-3 should get no queue: row"
+grep -Fq "F-4" "$s409/out" && s409_fail "(b): closed build/F-4 should be nowhere, got: $(cat "$s409/out")"
+[[ "$(s409_block queue)" == '| 4 | adversarial-review | `build/F-2`: "Log the retry." (repro: `bash tests/work-issue-smoke.sh`) | listed advisory | `file-issue` — Log the retry. | queued |' ]] \
+  || s409_fail "(b): queue: should hold one build/F-2 row numbered 4, got: $(s409_block queue)"
+# (d) The older entry with no id goes under remove:, and its finding comes back under add: keyed.
+[[ "$(s409_block remove)" == '- adversarial-review: Log the retry. (repro: `bash tests/work-issue-smoke.sh`)' ]] \
+  || s409_fail "(d): remove: should hold only the no-id line, got: $(s409_block remove)"
+s409_has add '- adversarial-review: build/F-2 Log the retry. (repro: `bash tests/work-issue-smoke.sh`)' \
+  || s409_fail "(d): build/F-2 should come back under add: with its key, got: $(s409_block add)"
+# (c) A Step 8 re-fire's LISTED finding stays put, and the review qualifier keeps its F-1 apart from build's.
+for s409_file in ar-state-repair-1.txt ar-state-redteam-repair-1.txt; do
+  s409_reset; s409_review ar-state.txt build build; s409_review "$s409_file" repair repair
+  echo '- adversarial-review: repair/F-1 Step 8 item 1 copies the state line with no path above it.' >>"$s409/wt/body.md"
+  s409_left
+  [[ "$s409_status" == 0 ]] || s409_fail "(c) $s409_file: should exit 0, got $s409_status: $(cat "$s409/err")"
+  s409_has remove "repair/F-1" && s409_fail "(c) $s409_file: repair/F-1 should never be under remove:"
+  cp "$s409_fx/body.md" "$s409/wt/body.md"
+  s409_left
+  s409_has add "- adversarial-review: repair/F-1 Step 8 item 1 copies" || s409_fail "(c) $s409_file: repair/F-1 should be under add:, got: $(cat "$s409/out")"
+  s409_has queue '`repair/F-1`: "Step 8 item 1' || s409_fail "(c) $s409_file: repair/F-1 should be under queue:, got: $(cat "$s409/out")"
+  s409_has add "build/F-1" && s409_fail "(c) $s409_file: build/F-1 is in the body and should not be under add:"
+done
+# (e) With no adversarial-review sibling there is no ledger.py to call, and no vendored copy to fall back on.
+mkdir -p "$s409/lo-copy/work-issue/scripts"
+cp "$run_state" "$s409/lo-copy/work-issue/scripts/run-state.py"
+s409_reset; s409_left "$s409/lo-copy/work-issue/scripts/run-state.py"
+s409_refused "(e) missing ledger.py"
+# (f) A review dir with no ledger, and a state file with no path line, are refused rather than guessed.
+s409_reset; s409_review ar-state.txt nope ""; s409_left
+s409_refused "(f) no ledger.jsonl"
+s409_reset; s409_review ar-state.txt build build
+printf 'blocking (REPRODUCED): 0 UNVERIFIED: 0\n' >"$s409/wt/run/redteam/ar-state-repair-1.txt"
+s409_left
+s409_refused "(f) state line first"
+s409_cmd='`work-issue/scripts/run-state.py left-out --run-dir RUN_DIR --pr-body <file>`'
+s409_applies='the orchestrator applies its output'
+s409_path_line="with its run directory's path on the line above"
+require_text work-issue/SKILL.md "$s409_cmd"
+require_text work-issue/SKILL.md "$s409_applies"
+[[ "$(grep -c -F -- "$s409_cmd" work-issue/SKILL.md)" == 2 ]] || s409_fail "Step 5 item 5 and Step 8 item 1 should each name the left-out command"
+[[ "$(grep -c -F -- "$s409_applies" work-issue/SKILL.md)" == 2 ]] || s409_fail "Step 5 item 5 and Step 8 item 1 should each say the orchestrator applies its output"
+[[ "$(grep -c -F -- "$s409_path_line" work-issue/SKILL.md)" == 3 ]] || s409_fail "Step 4 items 4 and 7 and Step 8 item 1 should each write the path line"
+require_text work-issue/SKILL.md '`work-issue/scripts/run-state.py left-out --run-dir RUN_DIR --pr-body FILE`'
+[[ ! -e work-issue/scripts/ledger.py ]] || s409_fail "work-issue should call adversarial-review's ledger.py by path, not carry a copy"
+require_text _maintenance/work-issue/RATIONALE.md '| A vendored copy of `ledger.py` inside `work-issue` |'
+require_text _maintenance/work-issue/RATIONALE.md "| 232 | "
+
 # --- liveness pooling at MERGE_ROWS ---
 # #436: a pool group stops taking merges at the move whose pooled rows would
 # pass MERGE_ROWS, and starts a new group there. No other model here reaches
