@@ -7605,6 +7605,18 @@ set -e
 [[ "$(wc -l <"$s403/e.err" | tr -d ' ')" == "1" && "$(head -c 10 "$s403/e.err")" == "run-state:" ]] \
   || s403_fail "(e): stamp with a leading-CR --now should write one 'run-state:' line on stderr, got: $(cat "$s403/e.err")"
 cmp -s "$s403/e2.log" "$s403/e.before" || s403_fail "(e): stamp with a leading-CR --now should leave the log byte-identical"
+# A leading LF or U+2028 splits the written line the same way, and an empty
+# --now writes no timestamp field at all.
+for s403_now in $'\n2026-01-01T12:00:00Z' $'\xe2\x80\xa82026-01-01T12:00:00Z' ''; do
+  set +e
+  s403_stamp e2 2 start --now "$s403_now" 2>"$s403/e.err"
+  s403_status=$?
+  set -e
+  [[ "$s403_status" == "3" ]] || s403_fail "(e): stamp with --now $(printf '%q' "$s403_now") should exit 3, got: $s403_status"
+  [[ "$(wc -l <"$s403/e.err" | tr -d ' ')" == "1" && "$(head -c 10 "$s403/e.err")" == "run-state:" ]] \
+    || s403_fail "(e): stamp with --now $(printf '%q' "$s403_now") should write one 'run-state:' line on stderr, got: $(cat "$s403/e.err")"
+  cmp -s "$s403/e2.log" "$s403/e.before" || s403_fail "(e): stamp with --now $(printf '%q' "$s403_now") should leave the log byte-identical"
+done
 # (f) A missing log reads as empty: `end` creates nothing, `start` creates it.
 s403_stamp f 1 end --now 2026-01-01T09:00:00Z || s403_fail "(f): stamp 1 end should exit 0 on a missing log"
 [[ ! -e "$s403/f.log" ]] || s403_fail "(f): stamp 1 end should create no log"
