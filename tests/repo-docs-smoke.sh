@@ -483,14 +483,20 @@ for mode in imports vendored exits; do
   check_scripts . "$mode" || script_checks_ok=0
 done
 
-# Docs call some of these scripts directly (./scripts/x.py), and git keeps the
-# mode it was handed: a shebang script committed at 100644 exits 126 on a fresh
-# clone (#495). The index is the source of truth, since that is what a clone
-# gets, and the blob's first bytes keep the check off the working tree.
+# Docs and lanes call shebang files directly (./scripts/x.py, tests/x.sh), and git
+# keeps the mode it was handed: a shebang file committed at 100644 exits 126 on a
+# fresh clone (#495). Covers every tracked file, not just */scripts/, because nine
+# suites and maintenance scripts outside it shipped 100644 (#514). The index is
+# the source of truth, since that is what a clone gets, and the blob's first bytes
+# keep the check off the working tree. git grep --cached narrows to files with a
+# #! on some line, since cat-file on all ~1000 blobs costs ~25s a suite run; the
+# blob test below still decides, so a #! on a later line doesn't count. -z and
+# --literal-pathspecs keep paths with spaces or glob characters whole.
 # Problems go to stdout, sorted, one per line, so new_problems-style diffing works.
 mode_problems() {
   local index="$1" mode sha path
-  GIT_INDEX_FILE="$index" git ls-files -s -- '*/scripts/*.py' '*/scripts/*.sh' |
+  { GIT_INDEX_FILE="$index" git grep --cached -l -z -I -e '^#!' || [[ $? == 1 ]]; } |
+    GIT_INDEX_FILE="$index" xargs -0 git --literal-pathspecs ls-files -s -- |
     while IFS=$' \t' read -r mode sha _ path; do
       [[ "$mode" == 100644 ]] || continue
       # if, not &&: a false test on the last entry would end the loop at rc 1
@@ -543,6 +549,19 @@ expect_named "chmod -x on a shebang script" "$added" work-issue/scripts/policy.p
 # The path sorts last, so the no-shebang entry is the loop's final iteration.
 added="$(falsify_mode --add --cacheinfo 100644,"$(git rev-parse :README.md)",zzz/scripts/zzz.py)"
 expect_clean "a 100644 script with no shebang" "$added"
+
+# Keys on the shebang, not the path: the first entry is a suite, the second a
+# .sh file with a comment first line. #514 found nine shebang files outside */scripts/.
+added="$(falsify_mode --chmod=-x tests/work-issue-smoke.sh)"
+expect_named "chmod -x on a shebang suite outside */scripts/" "$added" tests/work-issue-smoke.sh
+[[ "$(wc -l <<<"$added")" -eq 1 && "$added" == "modes: tests/work-issue-smoke.sh: "* ]] || {
+  echo "falsifier 'chmod -x on a shebang suite outside */scripts/' did not add exactly one modes: line for tests/work-issue-smoke.sh: $added" >&2
+  exit 1
+}
+
+# CLAUDE.md opens with a shell-style comment, so its blob is a no-shebang file; reusing it keeps the object store unwritten.
+added="$(falsify_mode --add --cacheinfo 100644,"$(git rev-parse :CLAUDE.md)",tests/no-shebang.sh)"
+expect_clean "a 100644 tests/ .sh with no shebang" "$added"
 
 [[ "$script_checks_ok" == 1 ]] || exit 1
 
