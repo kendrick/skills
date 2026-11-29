@@ -2454,7 +2454,7 @@ require_text _maintenance/work-issue/RATIONALE.md "| 157 | \`--no-publish\` ends
 # which ignoring poll lines without subtracting them read as 80 min too.
 # open-start-closed-at-poll's open `4` interval is covered by the poll after
 # it, so only the 5 min before the poll counts. crash-closed-at-latest is a
-# crashed `6` closed at its last stamp by SKILL.md's close-first rule, so the
+# crashed `6` closed at its last stamp by `stamp`'s close-first rule, so the
 # 4.5 h it sat dead counts toward nothing. build-25s is a build under 30 s,
 # which rounds to 0m and once read 5 h of review as `ratio: n/a over: no`.
 # open-earlier-step leaves `3` open when the run resumes at Step 4, and

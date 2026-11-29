@@ -2773,7 +2773,7 @@ def _merge(spans):
     return merged
 
 
-def pair_timing_log(text, label):
+def pair_timing_log(text, source):
     """`(events, intervals, open_starts, raised)` from a timing.log's text.
 
     `events` holds `(phase, kind, moment, token)` per stamped line, `token`
@@ -2794,7 +2794,7 @@ def pair_timing_log(text, label):
         line = raw_line.strip()
         if not line:
             continue
-        at = f"{label}:{line_no}"
+        at = f"{source}:{line_no}"
         parts = line.split()
         if parts[0] == "budget-raised":
             if len(parts) != 2:
@@ -2832,7 +2832,7 @@ def pair_timing_log(text, label):
         if kind == "start" and phase != "poll":
             # Steps run one at a time, so a new step's start ends any other
             # step a crash left open. The resume table often jumps a run to a
-            # different step than the one that crashed, and SKILL.md's
+            # different step than the one that crashed, and `stamp`'s
             # close-first rule only reaches the label about to start: a `3`
             # left open grew build with the clock and hid every review minute.
             # The close lands on the newest stamp before this line, the last
@@ -2852,7 +2852,7 @@ def pair_timing_log(text, label):
         else:
             pending = open_starts.get(phase)
             if not pending:
-                problems.append(f"{label}: {phase!r} end with no open start")
+                problems.append(f"{source}: {phase!r} end with no open start")
                 continue
             intervals.setdefault(phase, []).append((pending.pop(0), moment))
         seen = moment if seen is None else max(seen, moment)
@@ -3002,7 +3002,7 @@ def cmd_stamp(args):
     if is_open:
         # The close lands on the newest stamp as written, so a hand-written
         # fractional second never yields an `end` earlier than its own start.
-        latest = max(events, key=lambda event: event[2])[3]
+        latest = max((moment, token) for _, _, moment, token in events)[1]
         lines.append(f"{args.label} end {now if args.kind == 'end' else latest}")
     if args.kind == "start":
         lines.append(f"{args.label} start {now}")
