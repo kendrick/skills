@@ -27,16 +27,9 @@ Six phases, plus a 2.5 that slots in ahead of grooming. The user reviews and app
 
 ### Phase 1 — Detect Scope
 
-Walk up from the user's cwd to find the nearest opted-in directory. A directory is opted in when it carries a queue and one of these markers:
+Run `bash <skill-path>/scripts/detect-scope.sh` from the user's cwd. It prints `root:`, `tier:` (`project`, `client`, or `journal`), and `mode:` (`lightweight`, `canonical`, or `unknown`). Its header comment holds the walk-up rule and why a queue deeper than `notes/_inbox/` is never claimed.
 
-- `_memory/` → project or client scope.
-- `entries/` → journal scope.
-
-The marker sits at the directory itself. The queue sits either there or one level down at `notes/_inbox/`, which is where the client and project scaffolds put it; only the journal scaffold puts it at the root. Look in exactly those two places. A queue found at any greater depth belongs to a scope nested below this one, and a client root that claimed it would start acting on its own projects' inputs.
-
-Distinguish project from client scope by path: a project sits under `pursuits/<name>/` or `projects/<name>/`; a client root is the directory that _contains_ those (and is itself opted in). Journal scope is set by the `entries/` marker.
-
-State the detected scope and root path back to the user before doing anything destructive. If nothing is opted in, stop and ask whether to scaffold — do not create directories silently.
+State the root and tier back to the user before doing anything destructive. When a client or project prints `mode: unknown`, ask which mode the scope uses; a guessed mode flags candidates against the wrong type set. When the script exits 1, nothing is opted in: stop and ask whether to scaffold, and create no directories.
 
 ### Phase 2 — Extract Content From Each Inbox File
 
@@ -408,7 +401,7 @@ A record's generation is its `schema` value: `1` is long-term-memory-kit's forma
 - **Lightweight** (default): `Decision | Context | PolicyRule`. Exception is folded into Decision.
 - **Canonical**: `Decision | PolicyRule | Exception | Context`.
 
-The scope's `CLAUDE.md` declares the mode in its top frontmatter blockquote. Read it before flagging candidates so the suggested type uses the right vocabulary.
+Phase 1's `mode:` line reports the scope's mode. Flag candidates against that vocabulary.
 
 **Journal entry** follows the `schema: 2` record order, using `themes` in place of `tags` and `status` values of `current|superseded|archived`. Its `source_refs` are compound strings of the form `<scope-path>::<note-id>`, so a moved note doesn't break the reference.
 
