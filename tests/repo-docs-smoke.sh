@@ -483,14 +483,18 @@ for mode in imports vendored exits; do
   check_scripts . "$mode" || script_checks_ok=0
 done
 
-# Docs call some of these scripts directly (./scripts/x.py), and git keeps the
-# mode it was handed: a shebang script committed at 100644 exits 126 on a fresh
-# clone (#495). The index is the source of truth, since that is what a clone
-# gets, and the blob's first bytes keep the check off the working tree.
+# A shebang file committed at 100644 exits 126 on a fresh clone (#495), and docs
+# call such files directly, so this covers every tracked file, not just
+# */scripts/ (#514 found nine outside it). It reads the index, since that is what
+# a clone gets, and the blob's first bytes, so the working tree never matters.
+# git grep --cached pre-filters to blobs with a #! line because cat-file on every
+# blob adds ~25s a run; the blob test still decides. -z and --literal-pathspecs
+# keep paths with spaces or globs whole.
 # Problems go to stdout, sorted, one per line, so new_problems-style diffing works.
 mode_problems() {
   local index="$1" mode sha path
-  GIT_INDEX_FILE="$index" git ls-files -s -- '*/scripts/*.py' '*/scripts/*.sh' |
+  { GIT_INDEX_FILE="$index" git grep --cached -l -z -I -e '^#!' || [[ $? == 1 ]]; } |
+    GIT_INDEX_FILE="$index" xargs -0 git --literal-pathspecs ls-files -s -- |
     while IFS=$' \t' read -r mode sha _ path; do
       [[ "$mode" == 100644 ]] || continue
       # if, not &&: a false test on the last entry would end the loop at rc 1
@@ -531,18 +535,47 @@ check_scripts . covered | grep -qx "work-issue/scripts/check-plan.py" || {
 # Falsifiers run on a copy of the index. --cacheinfo reuses an existing blob, so
 # the real index, object store, and working tree are never written.
 # One falsifier on a fresh copy of the index; stdout is the problems it added.
+# mode_problems runs outside the process substitution, which would swallow its
+# exit status, so a loop that ends at rc 1 fails the suite here instead.
 falsify_mode() {
+  local now
   cp "$real_index" "$tmp/index"
   GIT_INDEX_FILE="$tmp/index" git update-index "$@"
-  comm -13 <(printf '%s\n' "$mode_real") <(mode_problems "$tmp/index")
+  now="$(mode_problems "$tmp/index")" || {
+    echo "falsifier: mode_problems exited non-zero on a copy of the index" >&2
+    return 1
+  }
+  comm -13 <(printf '%s\n' "$mode_real") <(printf '%s\n' "$now")
 }
 
 added="$(falsify_mode --chmod=-x work-issue/scripts/policy.py)"
 expect_named "chmod -x on a shebang script" "$added" work-issue/scripts/policy.py
 
-# The path sorts last, so the no-shebang entry is the loop's final iteration.
-added="$(falsify_mode --add --cacheinfo 100644,"$(git rev-parse :README.md)",zzz/scripts/zzz.py)"
-expect_clean "a 100644 script with no shebang" "$added"
+# The blob has #! on line 2 only, so it passes the git grep pre-filter and fails
+# the first-two-bytes test. The path sorts last, so it is the loop's final
+# iteration—the one an && in place of the if would turn into rc 1. The blob goes
+# in a throwaway object dir so the real object store stays unwritten.
+mkdir "$tmp/objects"
+added="$(
+  export GIT_ALTERNATE_OBJECT_DIRECTORIES="$(cd "$(git rev-parse --git-path objects)" && pwd)"
+  export GIT_OBJECT_DIRECTORY="$tmp/objects"
+  falsify_mode --add --cacheinfo 100644,"$(printf 'echo hi\n#!/bin/sh\n' | git hash-object -w --stdin)",zzz/scripts/zzz.py
+)"
+expect_clean "a 100644 script with a #! only after line 1" "$added"
+
+# Keys on the shebang, not the path: #514's nine files were suites and
+# maintenance scripts outside */scripts/.
+added="$(falsify_mode --chmod=-x tests/work-issue-smoke.sh)"
+expect_named "chmod -x on a shebang suite outside */scripts/" "$added" tests/work-issue-smoke.sh
+[[ "$(wc -l <<<"$added")" -eq 1 && "$added" == "modes: tests/work-issue-smoke.sh: "* ]] || {
+  echo "falsifier 'chmod -x on a shebang suite outside */scripts/' did not add exactly one modes: line for tests/work-issue-smoke.sh: $added" >&2
+  exit 1
+}
+
+# CLAUDE.md opens with a shell comment, not #!. Reusing its blob keeps the object
+# store unwritten.
+added="$(falsify_mode --add --cacheinfo 100644,"$(git rev-parse :CLAUDE.md)",tests/no-shebang.sh)"
+expect_clean "a 100644 tests/ .sh with no shebang" "$added"
 
 [[ "$script_checks_ok" == 1 ]] || exit 1
 
