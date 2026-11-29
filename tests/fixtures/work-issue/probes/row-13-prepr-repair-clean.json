@@ -17,6 +17,7 @@
   "redteam_rounds": 2,
   "redteam_last_failed": false,
   "redteam_failed_twice": false,
+  "redteam_stop_answered": false,
   "repair_after_last_round": false,
   "trigger_fired": "no",
   "ar_complete": false,

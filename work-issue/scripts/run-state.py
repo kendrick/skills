@@ -187,6 +187,7 @@ PROBE_FIELDS = (
     ("redteam_rounds", "int", ()),
     ("redteam_last_failed", "bool", ()),
     ("redteam_failed_twice", "bool", ()),
+    ("redteam_stop_answered", "bool", ()),
     ("repair_after_last_round", "bool", ()),
     ("trigger_fired", "enum", ("yes", "no", "absent")),
     ("ar_complete", "bool", ()),
@@ -1012,7 +1013,7 @@ def null_fields(probe):
     """The fields `phase_of`'s generic null check stops on, in table order.
 
     A module-level function so `resume_checks.py invariants` and `liveness`
-    can stub it out: it reads all 41 fields, and their search splits on every
+    can stub it out: it reads all 42 fields, and their search splits on every
     field `phase_of` tests."""
     return [
         name
@@ -1228,7 +1229,7 @@ def phase_of(probe):
                 and not (flag(probe, "conflict") or flag(probe, "rebase_in_progress"))
             )
         ):
-            if flag(probe, "redteam_failed_twice"):
+            if flag(probe, "redteam_failed_twice") and not flag(probe, "redteam_stop_answered"):
                 return "stop", "row 10: two red-team rounds in a row failed; stop and report with the evidence"
             if over_budget:
                 return budget_stop(10)
@@ -2075,6 +2076,37 @@ def g_redteam_failed_twice(ctx):
     if not rounds or not round_failed(rounds[0]):
         return False
     return len(rounds) == 2 and round_failed(rounds[1])
+
+
+@gatherer("redteam_stop_answered")
+def g_redteam_stop_answered(ctx):
+    """`redteam/continue.log` holds a `redteam-continue <k>` line whose k is
+    the newest round's number, by the order `redteam_last_failed` reads. The
+    line is the human's answer to row 10's two-failed-rounds stop (#327), and
+    it buys round k+1 only. Once round k+1 lands it is the newest round, no
+    line names it, and a failed k+1 stops again. No log is false without
+    reading the rounds, so a run nobody answered never nulls on an odd round
+    name. A malformed line, or a newest round whose name carries no number,
+    makes the field null, as a bad `budget-raised` line does, because a typo
+    read as no answer would re-stop a run the human already released."""
+    text = read_or_none(ctx.path("redteam", "continue.log"))
+    if text is None:
+        return False
+    answered = set()
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+        if not raw_line.strip():
+            continue
+        found = re.fullmatch(r"redteam-continue ([1-9][0-9]*)", raw_line.strip())
+        if not found:
+            raise ProbeError(f"continue.log:{line_no}: expected 'redteam-continue <k>': {raw_line!r}")
+        answered.add(int(found.group(1)))
+    rounds = newest_by_mtime(ctx.path("redteam"), "round-*.json")
+    if not rounds:
+        return False
+    newest = re.fullmatch(r"round-([0-9]+)\.json", rounds[0].name)
+    if not newest:
+        raise ProbeError(f"{rounds[0].name}: newest round's name carries no round number")
+    return int(newest.group(1)) in answered
 
 
 @gatherer("repair_after_last_round")
