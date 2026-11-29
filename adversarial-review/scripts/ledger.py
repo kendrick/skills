@@ -10,13 +10,17 @@
         --finding-id F-r1-money-01 --disposition REPRODUCED \\
         --actor verifier-r1-money --repro-command 'pytest -k rounding' \\
         --observed-output 'E assert 10.01 == 10.00'
-    scripts/ledger.py state --ledger RUN/ledger.jsonl [--round N]
+    scripts/ledger.py state --ledger RUN/ledger.jsonl [--round N] [--json]
     scripts/ledger.py validate --ledger RUN/ledger.jsonl
     scripts/ledger.py import-findings --ledger RUN/ledger.jsonl --round 1 \\
         RUN/findings/round-1-money.json
     scripts/ledger.py verifier-input --ledger RUN/ledger.jsonl --round 1 [--territory money]
     scripts/ledger.py report --ledger RUN/ledger.jsonl --scope RUN/scope.json \\
         --findings-dir RUN/findings
+
+`state --json` prints one object per finding with the keys id, territory, round,
+claimed_severity, verification, outcome, claim, repro_command, in that order;
+repro_command is the latest REPRODUCED event's, null where there is none.
 
 A finding carries no disposition field. Its state is derived from the events
 appended after it: no events means UNVERIFIED, otherwise the latest event in
@@ -344,6 +348,7 @@ def derive(ledger_path):
                 "finding": obj,
                 "verification": "UNVERIFIED",
                 "outcome": None,
+                "repro_command": None,
             }
             order.append(obj["id"])
         elif obj.get("record") == "event":
@@ -352,6 +357,11 @@ def derive(ledger_path):
                 continue
             if obj["disposition"] in VERIFICATION:
                 state["verification"] = obj["disposition"]
+                # Kept even if a later NOT_REPRODUCED supersedes it: work-issue
+                # prints the command beside a LISTED finding, and the command
+                # that once reproduced it is what a reader reruns.
+                if obj["disposition"] == "REPRODUCED":
+                    state["repro_command"] = obj.get("repro_command")
             else:
                 state["outcome"] = obj["disposition"]
     return [findings[i] for i in order]
@@ -371,6 +381,8 @@ def cmd_state(args):
                         "claimed_severity": r["finding"]["claimed_severity"],
                         "verification": r["verification"],
                         "outcome": r["outcome"],
+                        "claim": r["finding"]["claim"],
+                        "repro_command": r["repro_command"],
                     }
                     for r in rows
                 ],
