@@ -2075,4 +2075,46 @@ ar_case_derive_exit_codes
 ar_case_derive_subdirectory
 ar_case_derive_tab_name
 
+# --- #409: state --json carries claim and repro_command ---
+# work-issue's left-out reconciliation prints each LISTED finding's claim and
+# repro command, and derive used to drop the command. F-1 is reproduced twice
+# with different commands, so only the latest-event rule passes; F-2 has no
+# events and must read null, not a missing key.
+ar_case_state_json_claim_repro() {
+  local d="$tmp/ar409" out id
+  mkdir -p "$d"
+  for id in F-1 F-2; do
+    python3 "$ledger_py" append-finding --ledger "$d/l.jsonl" --id "$id" --round 1 \
+      --territory money --file a.py --quoted-evidence 'x = 1' --claim "claim of $id" \
+      --proposed-fix fix --proposed-repro 'pytest -k proposed' --claimed-severity advisory \
+      --reachability normal_use --failure-mode loud >/dev/null
+  done
+  python3 "$ledger_py" append-event --ledger "$d/l.jsonl" --finding-id F-1 \
+    --disposition REPRODUCED --actor v1 --repro-command 'pytest -k first' \
+    --observed-output boom >/dev/null
+  python3 "$ledger_py" append-event --ledger "$d/l.jsonl" --finding-id F-1 \
+    --disposition REPRODUCED --actor v2 --repro-command 'pytest -k second' \
+    --observed-output boom >/dev/null
+  python3 "$ledger_py" append-event --ledger "$d/l.jsonl" --finding-id F-1 \
+    --disposition LISTED --actor o --reason advisory >/dev/null
+  out="$(python3 "$ledger_py" state --ledger "$d/l.jsonl" --json)"
+  python3 -c '
+import json, sys
+rows = json.loads(sys.argv[1])
+keys = ["id", "territory", "round", "claimed_severity", "verification", "outcome", "claim", "repro_command"]
+assert all(list(r) == keys for r in rows), [list(r) for r in rows]
+got = {r["id"]: (r["claim"], r["repro_command"], r["outcome"]) for r in rows}
+assert got == {
+    "F-1": ("claim of F-1", "pytest -k second", "LISTED"),
+    "F-2": ("claim of F-2", None, None),
+}, got
+' "$out" || {
+    echo "state --json must end with claim and repro_command: the latest REPRODUCED event's command, null with none: $out" >&2
+    exit 1
+  }
+}
+
+ar_case_state_json_claim_repro
+require_text _maintenance/adversarial-review/RATIONALE.md "| 63 | "
+
 echo "adversarial-review smoke: OK"

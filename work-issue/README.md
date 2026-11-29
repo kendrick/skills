@@ -95,7 +95,7 @@ work-issue/
     ├── drive.py                # relaunches a confirmed run from outside the session until it reaches a stop that needs you
     ├── review-rules.py         # checks that a repo's AGENTS.md carries the current review-rules block, and installs it on request
     ├── merge-verdicts.py       # builds a red-team round from codex's per-claim verdict lines and names the claims left uncovered
-    ├── run-state.py            # gathers the resume probe and places a run on the phase table; scores a pull request's review; weighs review time against build time
+    ├── run-state.py            # gathers the resume probe and places a run on the phase table; scores a pull request's review; weighs review time against build time; computes the Left out and queue entries a review owes the pull request
     ├── resume_checks.py        # checks the phase table three ways: `crash-points` replays every write and checks where a crash before each one resumes, `invariants` holds every probe `phase_of` can tell apart to the model's safety rules, and `liveness` follows each probe through the step effects to a stop, a wait, or done
     └── write-order.json        # those writes in order, each with the phase and row a crash before it resumes at, plus the invariants, assumptions, and step effects the other two checks read
 ```

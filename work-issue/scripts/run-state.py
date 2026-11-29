@@ -11,6 +11,7 @@
     work-issue/scripts/run-state.py verify-cmd --plan PATH
     work-issue/scripts/run-state.py scoped-cmd --plan PATH --report PATH
     work-issue/scripts/run-state.py stamp --timing TIMING_LOG <label> start|end [--now ISO8601]
+    work-issue/scripts/run-state.py left-out --run-dir RUN_DIR --pr-body FILE
 
 Neither `review` nor `phase` is a gate. `review` answers `findings`, `cleared`, or
 `pending` on its first stdout line, then lists every item that bore on the
@@ -92,6 +93,17 @@ closed gets no `end`. `--now` is written as given, else as the current UTC
 second. A missing log reads as empty, so `end` on one writes nothing. A `poll`
 or unknown label, a bad `--now`, and a malformed or unreadable log each exit 3
 before `stamp` writes anything.
+
+`left-out` prints three blocks, `add:`, `remove:` and `queue:`, each header
+followed by its lines: the "Left out" entries the body lacks, the
+`adversarial-review:` entries no recorded review carries any more, and the
+`queue.md` rows a `LISTED` finding is still owed. It reads each
+RUN_DIR/redteam/ar-state*.txt file's first line as that review's run directory,
+asks `ledger.py state --json` for its findings, and keys every comparison on
+`<review>/<id>`. It computes and never edits: the orchestrator applies the
+output. A missing `ledger.py`, an unreadable body or `queue.md`, a state file
+with no path line, or a failed `ledger.py` run exits 3 with one
+`run-state: left-out:` line and nothing on stdout.
 
 Exit codes: 0 with an answer on stdout; 1 only from `adopt`, `reuse-baseline`,
 `verify-cmd` and `scoped-cmd`, as above; 3 usage, a `gh` failure, an unwritable `--save`
@@ -1517,6 +1529,9 @@ GIT_TIMEOUT = 60
 MATCH_TRIGGERS = (
     Path(__file__).resolve().parents[2] / "adversarial-review" / "scripts" / "match-triggers.py"
 )
+# Called by path for the same reason: a copy would freeze the fold and the
+# outcome names upstream owns.
+LEDGER = Path(__file__).resolve().parents[2] / "adversarial-review" / "scripts" / "ledger.py"
 
 # grep's [[:space:]] and \s, spelled out: Python's \s also matches Unicode
 # spaces, which neither the vendored parser nor the old grep did.
@@ -3482,6 +3497,163 @@ def cmd_scoped_cmd(args):
     return 0
 
 
+AR_STATE = re.compile(r"^ar-state(?:-(redteam-repair|repair)-(\d+))?\.txt$")
+BODY_ENTRY = re.compile(r"^\s*(?:[-*+]\s*)?adversarial-review:(.*)$")
+HEADING = re.compile(r"^ {0,3}(#{1,6})\s+(.*)$")
+
+
+def _code_span(command):
+    """`command` as a Markdown code span, or `none recorded` where no
+    REPRODUCED event gave it one. The fence is one backtick longer than the
+    longest run inside, so a command holding backticks still renders whole."""
+    if command is None:
+        return "none recorded"
+    run = max((len(m) for m in re.findall(r"`+", command)), default=0)
+    fence = "`" * (run + 1)
+    pad = " " if command.startswith("`") or command.endswith("`") else ""
+    return f"{fence}{pad}{command}{pad}{fence}"
+
+
+def cmd_left_out(args):
+    """Print the "Left out" lines and `queue.md` rows the recorded reviews owe.
+
+    Steps 5 and 8 apply what this prints. Read from prose, the same set
+    difference missed entries and shipped an advisory nobody announced (#409).
+    Every comparison keys on `<review>/<id>`, because ids restart with each
+    review and two advisories can share one repro command (#278).
+
+    It reads body entries only from the "Left out" section: the lines after a
+    Markdown heading whose text holds `Left out` in any case, up to the next
+    heading of the same or higher level. "Not independently verified" carries
+    `adversarial-review:` entries too, and none of them is ever LISTED or
+    ESCALATED, so a whole-body scan put every one under `remove:`.
+
+    Everything prints at once at the end, so a refusal never leaves a partial
+    `add:` that reads as nothing owed.
+    """
+    def fail(problem):
+        sys.stderr.write(f"run-state: left-out: {problem}\n")
+        return 3
+
+    # Checked before anything else: a run with no recorded review still has
+    # to say its sibling is missing rather than print three empty sets.
+    if not LEDGER.is_file():
+        return fail(f"no ledger.py at {LEDGER}")
+    queue_path = Path(args.run_dir) / "queue.md"
+    try:
+        body = read_text(args.pr_body)
+        queue = read_or_none(queue_path) or ""
+    except OSError as e:
+        return fail(f"{e.filename}: {e.strerror or e}")
+
+    redteam = Path(args.run_dir) / "redteam"
+    states = []
+    if redteam.is_dir():
+        for entry in redteam.iterdir():
+            m = AR_STATE.match(entry.name)
+            if m:
+                # The order the reviews ran: the build's, Step 4's re-fires, then
+                # Step 8's. It numbers the `queue:` rows.
+                family = {None: 0, "redteam-repair": 1, "repair": 2}[m.group(1)]
+                states.append((family, int(m.group(2) or 0), entry))
+    reviews = []
+    for _, _, path in sorted(states):
+        try:
+            first = read_text(path).split("\n", 1)[0].strip()
+        except OSError as e:
+            return fail(f"{path}: {e.strerror or e}")
+        # A state file from before the path line has no review to name, and
+        # guessing one would carry another review's findings.
+        if not first or first.startswith("blocking (REPRODUCED):"):
+            return fail(f"{path}: first line names no review run directory")
+        reviews.append((os.path.basename(first.rstrip("/")), Path(first)))
+
+    carried = {}
+    for name, review_dir in reviews:
+        try:
+            ran = subprocess.run(
+                [sys.executable, str(LEDGER), "state", "--json", "--ledger", str(review_dir / "ledger.jsonl")],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="surrogateescape",
+                # Not a git call; it borrows git's bound so one hung child can't stall the run.
+                timeout=GIT_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired:
+            return fail(f"{name}: ledger.py state timed out after {GIT_TIMEOUT}s")
+        if ran.returncode != 0:
+            why = chomp(ran.stderr).splitlines()
+            return fail(f"{name}: ledger.py state exited {ran.returncode}: {why[0] if why else 'no stderr'}")
+        try:
+            rows = json.loads(ran.stdout)
+            if not isinstance(rows, list):
+                raise ValueError("not a list")
+        except ValueError as e:
+            return fail(f"{name}: ledger.py state printed no JSON list: {e}")
+        for row in rows:
+            if isinstance(row, dict) and row.get("outcome") in ("LISTED", "ESCALATED"):
+                carried.setdefault(f"{name}/{row.get('id')}", (row, review_dir))
+
+    def entry_key(rest):
+        token = (rest.split() or [""])[0]
+        return token.strip("`")
+
+    def flat(text):
+        # Collapse every whitespace run to one space, since a newline in a
+        # claim would end the body line or the queue row early.
+        return " ".join(str(text or "").split())
+
+    body_keys = set()
+    remove = []
+    section = None
+    for line in body.splitlines():
+        h = HEADING.match(line)
+        if h:
+            if section is not None and len(h.group(1)) <= section:
+                section = None
+            if section is None and "left out" in h.group(2).casefold():
+                section = len(h.group(1))
+            continue
+        m = BODY_ENTRY.match(line) if section is not None else None
+        if m:
+            key = entry_key(m.group(1))
+            body_keys.add(key)
+            if key not in carried:
+                remove.append(line)
+
+    queued = set()
+    top = 0
+    for line in queue.splitlines():
+        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip())]
+        if len(cells) < 4 or cells[0]:
+            continue
+        if cells[1].isdigit():
+            top = max(top, int(cells[1]))
+        m = re.match(r"`([^`]+)`", cells[3])
+        if m:
+            queued.add(m.group(1))
+
+    add, rows_out = [], []
+    for key, (row, review_dir) in carried.items():
+        claim, repro = flat(row.get("claim")), row.get("repro_command")
+        if repro is not None and ("\n" in str(repro) or "\r" in str(repro)):
+            # Joining the lines would publish a different command, so point at the ledger that holds the exact one.
+            span = f"multi-line; run it from {review_dir}/ledger.jsonl"
+        else:
+            span = _code_span(None if repro is None else str(repro))
+        if key not in body_keys:
+            add.append(f"- adversarial-review: {key} {claim} (repro: {span})")
+        if row.get("outcome") == "LISTED" and key not in queued:
+            top += 1
+            # An unescaped `|` would split the row into extra cells.
+            c, cell = claim.replace("|", "\\|"), span.replace("|", "\\|")
+            rows_out.append(f'| {top} | adversarial-review | `{key}`: "{c}" (repro: {cell}) | listed advisory | `file-issue` — {c} | queued |')
+
+    sys.stdout.write("".join(f"{line}\n" for line in ["add:", *add, "remove:", *remove, "queue:", *rows_out]))
+    return 0
+
+
 class Parser(argparse.ArgumentParser):
     # argparse exits 2 on bad usage; the repo's validator convention is 3.
     def error(self, message):
@@ -3530,6 +3702,11 @@ def parse_args(argv=None):
     st.add_argument("kind", metavar="start|end")
     st.add_argument("--now", metavar="ISO8601", help="the stamp to write, as given; defaults to the current UTC second")
     st.set_defaults(func=cmd_stamp)
+
+    lo = sub.add_parser("left-out", help="print the Left out lines and queue.md rows the recorded adversarial-review runs owe the pull request")
+    lo.add_argument("--run-dir", metavar="RUN_DIR", required=True, help="RUN_DIR; reads redteam/ar-state*.txt and queue.md")
+    lo.add_argument("--pr-body", metavar="FILE", required=True, help="the pull request body as it stands, saved to a file")
+    lo.set_defaults(func=cmd_left_out)
 
     c = sub.add_parser("commit-style", help="bare or full: the commit-message style for in-branch commits")
     c.add_argument("--run-dir", metavar="DIR", required=True, help="RUN_DIR; reads merge_methods.json and full_commit_pass")
