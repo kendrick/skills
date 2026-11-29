@@ -10,6 +10,7 @@
     work-issue/scripts/run-state.py reuse-baseline --wave-baseline PATH --base-sha SHA --install CMD --verify CMD --out PATH
     work-issue/scripts/run-state.py verify-cmd --plan PATH
     work-issue/scripts/run-state.py scoped-cmd --plan PATH --report PATH
+    work-issue/scripts/run-state.py stamp --timing TIMING_LOG <label> start|end [--now ISO8601]
 
 Neither `review` nor `phase` is a gate. `review` answers `findings`, `cleared`, or
 `pending` on its first stdout line, then lists every item that bore on the
@@ -82,6 +83,15 @@ stderr line, and the gate runs VERIFY_CMD instead, when a changed path
 matches no task, a matched task names no command, a matched task's Done when
 cell has an unclosed backtick span (a `|` inside the span splits the cell),
 the plan has no task rows, or `files_changed` is empty or missing.
+
+`stamp` appends a step's `start` or `end` line to the timing log, reading
+which labels are open through the pairing `budget` uses. Where that pairing
+leaves the label open, `start` first writes `<label> end` at the log's newest
+stamp, and `end` closes the label at `--now`. A label the pairing already
+closed gets no `end`. `--now` is written as given, else as the current UTC
+second. A missing log reads as empty, so `end` on one writes nothing. A `poll`
+or unknown label, a bad `--now`, and a malformed or unreadable log each exit 3
+before `stamp` writes anything.
 
 Exit codes: 0 with an answer on stdout; 1 only from `adopt`, `reuse-baseline`,
 `verify-cmd` and `scoped-cmd`, as above; 3 usage, a `gh` failure, an unwritable `--save`
@@ -2763,25 +2773,28 @@ def _merge(spans):
     return merged
 
 
-def parse_timing_log(text, label, now=None):
-    """`(build_seconds, review_seconds, raised_ratio)` from a timing.log's text.
+def pair_timing_log(text, source):
+    """`(events, intervals, open_starts, raised)` from a timing.log's text.
 
-    `raised_ratio` is the last `budget-raised <ratio>` line's value, or None
-    if the log never raised it—the caller decides what it yields to. An
-    unpaired start closes at `now` when given, else at the log's latest
-    stamp. Every malformed line is collected before raising, same discipline
-    as `check_bundle`: a hand-edited log is usually wrong in more than one
-    place, and one problem per run turns that into one round trip per typo.
+    `events` holds `(phase, kind, moment, token)` per stamped line, `token`
+    being the timestamp as written. `intervals` maps a label to its closed
+    `(start, end)` pairs, `open_starts` to the starts nothing closed, and
+    `raised` is the last `budget-raised` value or None. `budget` and `stamp`
+    both read openness here: a count of a label's `start` and `end` lines
+    disagreed with this pairing after a crash and wrote an `end` it rejects
+    (#403). Every malformed line is collected before raising, same
+    discipline as `check_bundle`: a hand-edited log is usually wrong in more
+    than one place, and one problem per run turns that into one round trip
+    per typo.
     """
     problems = []
     events = []
-    moments = []
     raised = None
     for line_no, raw_line in enumerate(text.splitlines(), start=1):
         line = raw_line.strip()
         if not line:
             continue
-        at = f"{label}:{line_no}"
+        at = f"{source}:{line_no}"
         parts = line.split()
         if parts[0] == "budget-raised":
             if len(parts) != 2:
@@ -2805,8 +2818,7 @@ def parse_timing_log(text, label, now=None):
         moment = parse_ts(ts_raw, at, problems)
         if moment is None:
             continue
-        events.append((phase, kind, moment))
-        moments.append(moment)
+        events.append((phase, kind, moment, ts_raw))
     if problems:
         raise InputError(problems)
 
@@ -2816,11 +2828,11 @@ def parse_timing_log(text, label, now=None):
     open_starts = {}
     intervals = {}
     seen = None
-    for phase, kind, moment in events:
+    for phase, kind, moment, _ in events:
         if kind == "start" and phase != "poll":
             # Steps run one at a time, so a new step's start ends any other
             # step a crash left open. The resume table often jumps a run to a
-            # different step than the one that crashed, and SKILL.md's
+            # different step than the one that crashed, and `stamp`'s
             # close-first rule only reaches the label about to start: a `3`
             # left open grew build with the clock and hid every review minute.
             # The close lands on the newest stamp before this line, the last
@@ -2840,12 +2852,25 @@ def parse_timing_log(text, label, now=None):
         else:
             pending = open_starts.get(phase)
             if not pending:
-                problems.append(f"{label}: {phase!r} end with no open start")
+                problems.append(f"{source}: {phase!r} end with no open start")
                 continue
             intervals.setdefault(phase, []).append((pending.pop(0), moment))
         seen = moment if seen is None else max(seen, moment)
     if problems:
         raise InputError(problems)
+    return events, intervals, open_starts, raised
+
+
+def parse_timing_log(text, label, now=None):
+    """`(build_seconds, review_seconds, raised_ratio)` from a timing.log's text.
+
+    `raised_ratio` is the last `budget-raised <ratio>` line's value, or None
+    if the log never raised it—the caller decides what it yields to. An
+    unpaired start closes at `now` when given, else at the log's latest
+    stamp. Raises InputError on a malformed log, every problem at once.
+    """
+    events, intervals, open_starts, raised = pair_timing_log(text, label)
+    moments = [moment for _, _, moment, _ in events]
 
     # Without `now`, the resume probe closes a crashed run's open start at
     # the last thing the run recorded, so the hours it sat dead stay out. An
@@ -2934,6 +2959,70 @@ def budget_over(text, ratio=None, now=None):
     if build_seconds == 0:
         return build_seconds, review_seconds, False
     return build_seconds, review_seconds, review_seconds / build_seconds > threshold
+
+
+def cmd_stamp(args):
+    def fail(problems):
+        for problem in problems:
+            sys.stderr.write(f"run-state: stamp: {problem}\n")
+        return 3
+
+    # Checked here rather than by argparse `choices`, whose error prints a
+    # usage line too, and a caller reading stderr gets two lines for one typo.
+    # `poll` stays hand-written: Step 6 nests it inside its own `6` bracket.
+    problems = []
+    if args.label == "poll" or args.label not in TIMING_LABELS:
+        problems.append(f"label {args.label!r} is not a step from 1 to 8")
+    if args.kind not in ("start", "end"):
+        problems.append(f"expected 'start' or 'end', got {args.kind!r}")
+    now = args.now
+    if now is not None:
+        # `parse_ts` strips its input and reads `2026-01-01 09:00:00+00:00`
+        # too, but `pair_timing_log` splits the log into lines and each line
+        # on whitespace. A `--now` holding either kind of break, a leading CR
+        # included, reads back as malformed lines, and every later `budget`
+        # and `stamp` exits 3.
+        if now.splitlines() != [now] or now.split() != [now]:
+            problems.append(f"--now: {now!r} is not one token free of whitespace and line breaks")
+        else:
+            parse_ts(now, "--now", problems)
+    else:
+        now = show_ts(datetime.now(timezone.utc))
+    if problems:
+        return fail(problems)
+    try:
+        with open(args.timing, encoding="utf-8", newline="") as handle:
+            text = handle.read()
+    except FileNotFoundError:
+        text = ""
+    except (OSError, UnicodeDecodeError) as e:
+        why = e.strerror if isinstance(e, OSError) and e.strerror else e
+        return fail([f"--timing {args.timing}: {why}"])
+    try:
+        events, _, open_starts, _ = pair_timing_log(text, "timing.log")
+    except InputError as e:
+        return fail(e.problems)
+
+    # Open means `budget`'s own pairing left a start unclosed, so a label a
+    # later step's start already ended gets no `end`, which `budget` rejects.
+    is_open = bool(open_starts.get(args.label))
+    lines = []
+    if is_open:
+        # The close lands on the newest stamp as written, so a hand-written
+        # fractional second never yields an `end` earlier than its own start.
+        latest = max((moment, token) for _, _, moment, token in events)[1]
+        lines.append(f"{args.label} end {now if args.kind == 'end' else latest}")
+    if args.kind == "start":
+        lines.append(f"{args.label} start {now}")
+    if not lines:
+        return 0
+    lead = "\n" if text and not text.endswith("\n") else ""
+    try:
+        with open(args.timing, "a", encoding="utf-8") as handle:
+            handle.write(lead + "".join(line + "\n" for line in lines))
+    except OSError as e:
+        return fail([f"--timing {args.timing}: {e.strerror or e}"])
+    return 0
 
 # Codex ends its review body with this line, naming the commit it read. A
 # finding scored against a newer head commit's date reads as older than SINCE
@@ -3434,6 +3523,13 @@ def parse_args(argv=None):
     b.add_argument("--ratio", metavar="RATIO", type=float, help="review:build ratio that trips 'over'; beats any 'budget-raised' line, which beats 2.0")
     b.add_argument("--now", metavar="ISO8601", help="close open starts at this UTC moment rather than the log's latest stamp")
     b.set_defaults(func=cmd_budget)
+
+    st = sub.add_parser("stamp", help="append a step's start or end to timing.log, closing it first where budget's pairing leaves it open")
+    st.add_argument("--timing", metavar="TIMING_LOG", required=True, help="path to timing.log; a missing file reads as empty")
+    st.add_argument("label", metavar="LABEL", help="the step, 1 through 8")
+    st.add_argument("kind", metavar="start|end")
+    st.add_argument("--now", metavar="ISO8601", help="the stamp to write, as given; defaults to the current UTC second")
+    st.set_defaults(func=cmd_stamp)
 
     c = sub.add_parser("commit-style", help="bare or full: the commit-message style for in-branch commits")
     c.add_argument("--run-dir", metavar="DIR", required=True, help="RUN_DIR; reads merge_methods.json and full_commit_pass")
