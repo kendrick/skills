@@ -3499,6 +3499,7 @@ def cmd_scoped_cmd(args):
 
 AR_STATE = re.compile(r"^ar-state(?:-(redteam-repair|repair)-(\d+))?\.txt$")
 BODY_ENTRY = re.compile(r"^\s*(?:[-*+]\s*)?adversarial-review:(.*)$")
+HEADING = re.compile(r"^ {0,3}(#{1,6})\s+(.*)$")
 
 
 def _code_span(command):
@@ -3520,6 +3521,12 @@ def cmd_left_out(args):
     difference missed entries and shipped an advisory nobody announced (#409).
     Every comparison keys on `<review>/<id>`, because ids restart with each
     review and two advisories can share one repro command (#278).
+
+    It reads body entries only from the "Left out" section: the lines after a
+    Markdown heading whose text holds `Left out` in any case, up to the next
+    heading of the same or higher level. "Not independently verified" carries
+    `adversarial-review:` entries too, and none of them is ever LISTED or
+    ESCALATED, so a whole-body scan put every one under `remove:`.
 
     Everything prints at once at the end, so a refusal never leaves a partial
     `add:` that reads as nothing owed.
@@ -3545,6 +3552,8 @@ def cmd_left_out(args):
         for entry in redteam.iterdir():
             m = AR_STATE.match(entry.name)
             if m:
+                # The order the reviews ran: the build's, Step 4's re-fires, then
+                # Step 8's. It numbers the `queue:` rows.
                 family = {None: 0, "redteam-repair": 1, "repair": 2}[m.group(1)]
                 states.append((family, int(m.group(2) or 0), entry))
     reviews = []
@@ -3568,6 +3577,7 @@ def cmd_left_out(args):
                 text=True,
                 encoding="utf-8",
                 errors="surrogateescape",
+                # Not a git call; it borrows git's bound so one hung child can't stall the run.
                 timeout=GIT_TIMEOUT,
             )
         except subprocess.TimeoutExpired:
@@ -3590,12 +3600,22 @@ def cmd_left_out(args):
         return token.strip("`")
 
     def flat(text):
+        # Collapse every whitespace run to one space, since a newline in a
+        # claim would end the body line or the queue row early.
         return " ".join(str(text or "").split())
 
     body_keys = set()
     remove = []
+    section = None
     for line in body.splitlines():
-        m = BODY_ENTRY.match(line)
+        h = HEADING.match(line)
+        if h:
+            if section is not None and len(h.group(1)) <= section:
+                section = None
+            if section is None and "left out" in h.group(2).casefold():
+                section = len(h.group(1))
+            continue
+        m = BODY_ENTRY.match(line) if section is not None else None
         if m:
             key = entry_key(m.group(1))
             body_keys.add(key)

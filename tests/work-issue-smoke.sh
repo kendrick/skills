@@ -7699,6 +7699,13 @@ grep -Fq "F-4" "$s409/out" && s409_fail "(b): closed build/F-4 should be nowhere
   || s409_fail "(d): remove: should hold only the no-id line, got: $(s409_block remove)"
 s409_has add '- adversarial-review: build/F-2 Log the retry. (repro: `bash tests/work-issue-smoke.sh`)' \
   || s409_fail "(d): build/F-2 should come back under add: with its key, got: $(s409_block add)"
+# (g) Only "Left out" is read. "Not independently verified" carries adversarial-review: entries that are never LISTED.
+s409_reset; s409_review ar-state.txt build build
+printf '\n## Not independently verified\n\n- adversarial-review: build/F-9 The seam never ran. (repro: none recorded)\n' >>"$s409/wt/body.md"
+s409_left
+[[ "$s409_status" == 0 ]] || s409_fail "(g): should exit 0, got $s409_status: $(cat "$s409/err")"
+[[ "$(s409_block remove)" == '- adversarial-review: Log the retry. (repro: `bash tests/work-issue-smoke.sh`)' ]] \
+  || s409_fail "(g): remove: should hold only the Left out no-id line, got: $(s409_block remove)"
 # (c) A Step 8 re-fire's LISTED finding stays put, and the review qualifier keeps its F-1 apart from build's.
 for s409_file in ar-state-repair-1.txt ar-state-redteam-repair-1.txt; do
   s409_reset; s409_review ar-state.txt build build; s409_review "$s409_file" repair repair
@@ -7733,6 +7740,8 @@ require_text work-issue/SKILL.md "$s409_applies"
 [[ "$(grep -c -F -- "$s409_applies" work-issue/SKILL.md)" == 2 ]] || s409_fail "Step 5 item 5 and Step 8 item 1 should each say the orchestrator applies its output"
 [[ "$(grep -c -F -- "$s409_path_line" work-issue/SKILL.md)" == 3 ]] || s409_fail "Step 4 items 4 and 7 and Step 8 item 1 should each write the path line"
 require_text work-issue/SKILL.md '`work-issue/scripts/run-state.py left-out --run-dir RUN_DIR --pr-body FILE`'
+require_text work-issue/SKILL.md 'reads the body'"'"'s entries from its "Left out" section only'
+require_text work-issue/SKILL.md 'since `left-out` never computes that section'
 [[ ! -e work-issue/scripts/ledger.py ]] || s409_fail "work-issue should call adversarial-review's ledger.py by path, not carry a copy"
 require_text _maintenance/work-issue/RATIONALE.md '| A vendored copy of `ledger.py` inside `work-issue` |'
 require_text _maintenance/work-issue/RATIONALE.md "| 232 | "
