@@ -54,6 +54,7 @@ inbox-to-memory/
 ├── scripts/
 │   ├── scaffold_digest.py  # computes and stamps the scaffold_digest a scaffolded file carries
 │   ├── lint-scope.sh       # what the verify phase runs
+│   ├── detect-scope.sh     # walks up to the nearest opted-in scope and prints its root, tier and memory mode
 │   ├── migrate-scope.sh    # brings a v1 scope onto the v2 contract, and v2 records onto long-term-memory-kit's format
 │   ├── collapse-vtt.sh     # merges VTT cues into speaker turns
 │   ├── crystallize-line.sh # rewrites an approved candidate line to its wiki link and appends the note's id to source_refs
