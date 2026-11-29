@@ -5851,6 +5851,23 @@ cl_refuse "a failed record write" 1 'The close lands on June 30.' --record "$cl_
 cl_shim '*/note'
 cl_refuse "a failed note write after the record write" 1 'The close lands on June 30.' --record "$cl_r3" --update
 PATH="$cl_old_path"
+# The note's staging failing while the record is already staged. The cat shims
+# above fail only the later replace_file writes, so they can't tell whether the
+# record's write runs before the note is staged. An awk shim that fails on the
+# rewritten candidate line (the only L1 holding "[[") fails exactly that
+# staging; both files must then keep their bytes, or source_refs would be
+# edited while the candidate stays open.
+mkdir -p "$cl_tmp/awkshim"
+printf '#!/bin/sh\ncase "$L1" in *"[["*) exit 1 ;; esac\nexec "%s" "$@"\n' "$(command -v awk)" >"$cl_tmp/awkshim/awk"
+chmod 0755 "$cl_tmp/awkshim/awk"
+cp "$cl_note" "$cl_tmp/note.pre"
+cp "$cl_s/$cl_r3" "$cl_tmp/rec.pre"
+PATH="$cl_tmp/awkshim:$cl_old_path"
+cl_call --note "$cl_nrel" --line "$(cl_ln 'The close lands on June 30.')" --record "$cl_r3" --update
+PATH="$cl_old_path"
+[[ "$cl_rc" != 0 ]] || cl_fail "a failed note staging exited 0: $cl_out"
+cmp -s "$cl_tmp/note.pre" "$cl_note" || cl_fail "a failed note staging changed the note"
+cmp -s "$cl_tmp/rec.pre" "$cl_s/$cl_r3" || cl_fail "a failed note staging changed the record"
 
 cp "$cl_s/$cl_r3" "$cl_tmp/r3.before"
 cl_ok "update-existing form" 'The close lands on June 30.' \
@@ -5973,6 +5990,10 @@ dt_expect "criterion 1 (project from its notes/)" "$dt_tiers/projects/claims-int
 dt_expect "pursuits parent is a project too" "$dt_tiers/pursuits/underwriting-assist" "$dt_tiers/pursuits/underwriting-assist" project unknown
 dt_expect "criterion 2 (client root)" "$dt_tiers" "$dt_tiers" client lightweight
 dt_expect "criterion 3 (journal)" "$fixtures/journal-v1" "$fixtures/journal-v1" journal unknown
+# A root holding both markers is a journal: entries/ is checked before _memory/,
+# and nothing else pinned that order.
+mkdir -p "$dt_tmp/both/_inbox" "$dt_tmp/both/_memory" "$dt_tmp/both/entries"
+dt_expect "both markers is a journal (entries/ checked first)" "$dt_tmp/both" "$dt_tmp/both" journal unknown
 dt_lint_accepts "project root" "$dt_tiers/projects/claims-intake"
 dt_lint_accepts "client root" "$dt_tiers"
 
