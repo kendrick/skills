@@ -2547,7 +2547,7 @@ done
 
 # The log's writers. Without them the budget reads an empty log as under
 # budget forever.
-require_text work-issue/SKILL.md 'echo "<n> start $(date -u +%FT%TZ)" >> RUN_DIR/timing.log'
+require_text work-issue/SKILL.md 'work-issue/scripts/run-state.py stamp --timing RUN_DIR/timing.log <n> start` as step `<n>` begins'
 require_text work-issue/SKILL.md "with \`poll start\` written to \`RUN_DIR/timing.log\` before the first poll and \`poll end\` after the last"
 require_text work-issue/SKILL.md "A raise appends \`budget-raised <ratio>\` to the log"
 # Every in-run check passes --now; the resume probe does not, so a crashed
@@ -2555,14 +2555,14 @@ require_text work-issue/SKILL.md "A raise appends \`budget-raised <ratio>\` to t
 require_text work-issue/SKILL.md 'budget --timing RUN_DIR/timing.log --now "$(date -u +%FT%TZ)"'
 refute_text work-issue/references/resume.md "budget --timing <RUN_DIR>/timing.log --now"
 # The close-first rule, which ends a crashed interval at the log's newest stamp.
-require_text work-issue/SKILL.md "append \`<n> end <latest>\` first"
-require_text work-issue/SKILL.md "awk 'NF == 3 { print \$3 }' RUN_DIR/timing.log | sort | tail -1"
+require_text work-issue/SKILL.md "Where \`budget\`'s own pairing leaves label \`<n>\` open, as a crash leaves it, \`stamp\` closes it first, writing \`<n> end\` at the newest stamp already in the log ahead of the new \`start\`"
+refute_text work-issue/SKILL.md "awk 'NF == 3 { print \$3 }' RUN_DIR/timing.log | sort | tail -1"
 # #232: a stop closes the open step and a resume reopens it. Without both, the
 # wait for the user's answer reads as review; issue-55 counted 90 min of it.
-require_text work-issue/SKILL.md "Before printing the stop, append \`<n> end \$(date -u +%FT%TZ)\` for that step."
-require_text work-issue/SKILL.md "finds the step balanced and adds nothing, since a second \`end\` makes \`budget\` exit 3."
+require_text work-issue/SKILL.md "Before printing a stop under [Where a Run Stops](#where-a-run-stops), run \`stamp <n> end\` for the step it ends in."
+require_text work-issue/SKILL.md "\`stamp\` appends nothing where the step's Done-when already wrote its \`end\`"
 require_text work-issue/SKILL.md "Every resume into step \`<n>\` reopens it with that step's own \`start\` line"
-require_text work-issue/SKILL.md "Before its message, each stop also appends \`<n> end\` to \`RUN_DIR/timing.log\` for its step wherever that step's \`start\` lines outnumber its \`end\` lines"
+require_text work-issue/SKILL.md "Before its message, each stop also runs \`work-issue/scripts/run-state.py stamp --timing RUN_DIR/timing.log <n> end\` for its step, as the Timing paragraph says, so the wait for the user's answer never reaches the budget"
 require_text _maintenance/work-issue/RATIONALE.md "| 156 | A stop appends \`<n> end\` stamped with the current time for its step wherever that step's \`start\` lines outnumber its \`end\` lines"
 require_text work-issue/references/resume.md "Passing \`--ratio <r>\` to one \`budget\` command outranks every \`budget-raised\` line"
 require_text work-issue/SKILL.md "the queue, the \`budget\` line,"
@@ -4326,8 +4326,8 @@ s369_missing="A missing \`repair-diff-<k>.patch\` leaves this condition unmet, s
 s369_missing_old="A missing \`repair-base-<k>\` leaves this condition unmet, so a repair from before that file existed rests on severity alone. A \`repair-base-<k>\` that is no longer an ancestor of HEAD leaves this condition unmet too"
 s369_body="by editing the existing body, which needs no push."
 s369_body_old="by editing the existing body, before item 2 pushes."
-s369_loop="post the review request after the push and before the next \`poll start\`: post the request, run item 1, run items 3 and 4, close Step 8 with \`8 end\`"
-s369_loop_old="post the review request after the push and before the next \`poll start\`: run items 3 and 4, post the request, close Step 8 with \`8 end\`"
+s369_loop="post the review request after the push and before the next \`poll start\`: post the request, run item 1, run items 3 and 4, close Step 8 with \`stamp 8 end\`, open Step 6 with \`stamp 6 start\`"
+s369_loop_old="post the review request after the push and before the next \`poll start\`: run items 3 and 4, post the request, close Step 8 with \`stamp 8 end\`, open Step 6 with \`stamp 6 start\`"
 for s369_pin in "$s369_order" "$s369_close" "$s369_capture" "$s369_once" "$s369_head" "$s369_base" "$s369_missing" "$s369_body" "$s369_loop"; do
   require_text work-issue/SKILL.md "$s369_pin"
 done
@@ -7523,6 +7523,79 @@ require_text work-issue/references/resume.md 'The answer buys one round: `redtea
 require_text work-issue/SKILL.md 'Where the two-failed-rounds stop ends the run, a human answers it by appending `redteam-continue <k>` to `RUN_DIR/redteam/continue.log`, k the newest failed round, and the answer buys one round'
 require_text work-issue/SKILL.md 'ending with how to answer it: append `redteam-continue <k>`, k the newest round, to `RUN_DIR/redteam/continue.log`, which buys round k+1 |'
 require_text _maintenance/work-issue/RATIONALE.md "| 229 | "
+
+# --- #403: stamp writes timing.log by budget's own pairing ---
+# A count of a label's `start` and `end` lines disagreed with `budget`, which
+# ends an open step at another step's start, and wrote an `end` it rejects.
+s403="$tmp/s403"
+mkdir -p "$s403"
+s403_fail() { echo "#403 $1" >&2; exit 1; }
+s403_log() { printf '%s\n' "${@:2}" >"$s403/$1.log"; }
+s403_stamp() { python3 "$run_state" stamp --timing "$s403/$1.log" "${@:2}"; }
+s403_base=("2 start 2026-01-01T09:00:00Z" "2 end 2026-01-01T10:00:00Z" "7 start 2026-01-01T11:00:00Z")
+s403_crash=("${s403_base[@]}" "8 start 2026-01-01T15:00:00Z" "8 end 2026-01-01T15:10:00Z")
+# (a) The rule keys on the pairing: an open `7` gets its `end`, and one that
+# `8 start` closed gets nothing.
+s403_log a "${s403_base[@]}"
+s403_stamp a 7 end --now 2026-01-01T12:00:00Z || s403_fail "(a): stamp 7 end should exit 0 on an open 7"
+[[ "$(tail -1 "$s403/a.log")" == "7 end 2026-01-01T12:00:00Z" ]] || s403_fail "(a): stamp 7 end should append '7 end <now>', got: $(tail -1 "$s403/a.log")"
+s403_log a2 "${s403_crash[@]}"
+cp "$s403/a2.log" "$s403/a2.before"
+s403_stamp a2 7 end --now 2026-01-01T16:00:00Z || s403_fail "(a): stamp 7 end should exit 0 on a 7 that 8 start closed"
+cmp -s "$s403/a2.log" "$s403/a2.before" || s403_fail "(a): stamp 7 end should append nothing once 8 start closed 7"
+# (b) The nearest wrong key: the count sees `7` open, the pairing doesn't, so
+# only the `start` lands.
+s403_stamp a2 7 start --now 2026-01-01T16:00:00Z || s403_fail "(b): stamp 7 start should exit 0"
+[[ "$(diff "$s403/a2.before" "$s403/a2.log" | grep -c '^>')" == "1" && "$(tail -1 "$s403/a2.log")" == "7 start 2026-01-01T16:00:00Z" ]] \
+  || s403_fail "(b): stamp 7 start should append only '7 start <now>', got: $(diff "$s403/a2.before" "$s403/a2.log")"
+[[ "$(python3 "$run_state" budget --timing "$s403/a2.log")" == "build: 60m review: 10m ratio: 0.17 over: no" ]] \
+  || s403_fail "(b): budget should read the stamped log, got: $(python3 "$run_state" budget --timing "$s403/a2.log" 2>&1)"
+# (c) The close lands on the log's newest stamp, the `poll end`, not on label
+# 3's own start.
+s403_log c "2 start 2026-01-01T09:00:00Z" "2 end 2026-01-01T10:00:00Z" "3 start 2026-01-01T11:00:00Z" "poll start 2026-01-01T11:30:00Z" "poll end 2026-01-01T12:00:00Z"
+s403_stamp c 3 start --now 2026-01-01T13:00:00Z || s403_fail "(c): stamp 3 start should exit 0"
+[[ "$(tail -2 "$s403/c.log")" == $'3 end 2026-01-01T12:00:00Z\n3 start 2026-01-01T13:00:00Z' ]] \
+  || s403_fail "(c): stamp 3 start should close 3 at the poll end, then open it, got: $(tail -2 "$s403/c.log")"
+# (d) The reproduction's whole sequence, every line through stamp.
+: >"$s403/d.log"
+for s403_step in "2 start 09:00" "2 end 10:00" "7 start 11:00" "8 start 15:00" "8 end 15:10" "7 end 15:10" "7 start 16:00"; do
+  read -r s403_label s403_kind s403_at <<<"$s403_step"
+  s403_stamp d "$s403_label" "$s403_kind" --now "2026-01-01T$s403_at:00Z" || s403_fail "(d): stamp $s403_step should exit 0"
+done
+s403_out="$(python3 "$run_state" budget --timing "$s403/d.log")" || s403_fail "(d): budget should exit 0 on the stamped reproduction, got: $(cat "$s403/d.log")"
+[[ "$s403_out" == "build: 60m review: 10m ratio: 0.17 over: no" ]] || s403_fail "(d): budget should print the line in (b), got: $s403_out"
+# (e) Every refusal exits 3 with one stderr line and leaves the log as it was.
+cp "$timing_dir/end-with-no-start.txt" "$s403/e.log"
+s403_log e2 "${s403_base[@]}"
+for s403_case in "e2 poll start" "e2 9 start" "e2 7 begin" "e 7 start" "e2 7 start --now not-a-time"; do
+  read -r s403_file s403_args <<<"$s403_case"
+  cp "$s403/$s403_file.log" "$s403/e.before"
+  set +e
+  # shellcheck disable=SC2086
+  s403_stamp "$s403_file" $s403_args 2>"$s403/e.err"
+  s403_status=$?
+  set -e
+  [[ "$s403_status" == "3" ]] || s403_fail "(e): stamp $s403_case should exit 3, got: $s403_status"
+  [[ "$(wc -l <"$s403/e.err" | tr -d ' ')" == "1" && "$(head -c 10 "$s403/e.err")" == "run-state:" ]] \
+    || s403_fail "(e): stamp $s403_case should write one 'run-state:' line on stderr, got: $(cat "$s403/e.err")"
+  cmp -s "$s403/$s403_file.log" "$s403/e.before" || s403_fail "(e): stamp $s403_case should leave the log byte-identical"
+done
+set +e
+python3 "$run_state" stamp --timing "$s403" 7 start --now 2026-01-01T12:00:00Z 2>/dev/null
+s403_status=$?
+set -e
+[[ "$s403_status" == "3" ]] || s403_fail "(e): stamp with a directory as --timing should exit 3, got: $s403_status"
+# (f) A missing log reads as empty: `end` creates nothing, `start` creates it.
+s403_stamp f 1 end --now 2026-01-01T09:00:00Z || s403_fail "(f): stamp 1 end should exit 0 on a missing log"
+[[ ! -e "$s403/f.log" ]] || s403_fail "(f): stamp 1 end should create no log"
+s403_stamp f 1 start --now 2026-01-01T09:00:00Z || s403_fail "(f): stamp 1 start should exit 0 on a missing log"
+[[ "$(cat "$s403/f.log")" == "1 start 2026-01-01T09:00:00Z" ]] || s403_fail "(f): stamp 1 start should create a one-line log, got: $(cat "$s403/f.log")"
+require_text work-issue/SKILL.md "\`work-issue/scripts/run-state.py stamp --timing RUN_DIR/timing.log <label> start|end [--now ISO8601]\`"
+require_text work-issue/SKILL.md "close Step 8 with \`stamp 8 end\`, open Step 6 with \`stamp 6 start\`"
+refute_text work-issue/SKILL.md "more \`start\` lines than \`end\` lines"
+refute_text work-issue/SKILL.md "\`start\` lines outnumber its \`end\` lines"
+require_text _maintenance/work-issue/RATIONALE.md "| Counting a label's \`start\` and \`end\` lines to decide whether it's open | Row 230."
+require_text _maintenance/work-issue/RATIONALE.md "| 230 | "
 
 # --- liveness pooling at MERGE_ROWS ---
 # #436: a pool group stops taking merges at the move whose pooled rows would
