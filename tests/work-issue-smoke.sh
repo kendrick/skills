@@ -7732,10 +7732,11 @@ printf 'blocking (REPRODUCED): 0 UNVERIFIED: 0\n' >"$s409/wt/run/redteam/ar-stat
 s409_left
 s409_refused "(f) state line first"
 # (h) A recorded repro command is published byte for byte, and a multi-line one names its ledger instead of being joined.
+# F-3's U+2028 is a line break to left-out, which reads the body back with splitlines(). F-4's queue row escapes the `|` in its command.
 s409_reset; s409_review ar-state.txt ws ""
 s409_ws_ledger="$s409/wt/.adversarial-review/runs/ws/ledger.jsonl"
 s409_ws_cmd='python3 -c '"'"'assert len("a  b") == 4'"'"
-for s409_id in F-1 F-2; do
+for s409_id in F-1 F-2 F-3 F-4; do
   python3 adversarial-review/scripts/ledger.py append-finding --ledger "$s409_ws_ledger" --id "$s409_id" --round 1 \
     --territory scripts --file work-issue/scripts/run-state.py --quoted-evidence flat --claim "Keep $s409_id whole." \
     --proposed-fix "Fix it." --proposed-repro true --claimed-severity advisory --reachability normal_use --failure-mode loud >/dev/null
@@ -7744,7 +7745,11 @@ python3 adversarial-review/scripts/ledger.py append-event --ledger "$s409_ws_led
   --actor verifier-r1 --repro-command "$s409_ws_cmd" --observed-output ok >/dev/null
 python3 adversarial-review/scripts/ledger.py append-event --ledger "$s409_ws_ledger" --finding-id F-2 --disposition REPRODUCED \
   --actor verifier-r1 --repro-command $'printf a\nprintf b' --observed-output ok >/dev/null
-for s409_id in F-1 F-2; do
+python3 adversarial-review/scripts/ledger.py append-event --ledger "$s409_ws_ledger" --finding-id F-3 --disposition REPRODUCED \
+  --actor verifier-r1 --repro-command $'one\xe2\x80\xa8two' --observed-output ok >/dev/null
+python3 adversarial-review/scripts/ledger.py append-event --ledger "$s409_ws_ledger" --finding-id F-4 --disposition REPRODUCED \
+  --actor verifier-r1 --repro-command 'echo a | wc -c' --observed-output ok >/dev/null
+for s409_id in F-1 F-2 F-3 F-4; do
   python3 adversarial-review/scripts/ledger.py append-event --ledger "$s409_ws_ledger" --finding-id "$s409_id" --disposition LISTED \
     --actor verifier-r1 --reason "advisory, listed" >/dev/null
 done
@@ -7760,6 +7765,15 @@ s409_has add "- adversarial-review: ws/F-2 Keep F-2 whole. $s409_ws_marker" \
 s409_has queue "\`ws/F-2\`: \"Keep F-2 whole.\" $s409_ws_marker |" \
   || s409_fail "(h): queue: should point ws/F-2 at its ledger, got: $(s409_block queue)"
 grep -Fq 'printf' "$s409/out" && s409_fail "(h): no part of ws/F-2's multi-line command should be published, got: $(cat "$s409/out")"
+s409_has add "- adversarial-review: ws/F-3 Keep F-3 whole. $s409_ws_marker" \
+  || s409_fail "(h): add: should point ws/F-3's U+2028 command at its ledger, got: $(s409_block add)"
+s409_has queue "\`ws/F-3\`: \"Keep F-3 whole.\" $s409_ws_marker |" \
+  || s409_fail "(h): queue: should point ws/F-3's U+2028 command at its ledger, got: $(s409_block queue)"
+grep -Fq $'\xe2\x80\xa8' "$s409/out" && s409_fail "(h): ws/F-3's U+2028 should never be published, got: $(cat "$s409/out")"
+s409_row="$(s409_block queue | grep -F '`ws/F-4`')"
+[[ "$s409_row" == *'(repro: `echo a \| wc -c`)'* ]] || s409_fail "(h): ws/F-4's queue row should escape the | in its span, got: $s409_row"
+[[ "$(printf '%s' "$s409_row" | sed 's/\\|//g' | tr -cd '|' | wc -c | tr -d ' ')" == 7 ]] \
+  || s409_fail "(h): ws/F-4's queue row should have exactly six cells, got: $s409_row"
 s409_cmd='`work-issue/scripts/run-state.py left-out --run-dir RUN_DIR --pr-body <file>`'
 s409_applies='the orchestrator applies its output'
 s409_path_line="with its run directory's path on the line above"

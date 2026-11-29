@@ -3637,7 +3637,8 @@ def cmd_left_out(args):
     add, rows_out = [], []
     for key, (row, review_dir) in carried.items():
         claim, repro = flat(row.get("claim")), row.get("repro_command")
-        if repro is not None and ("\n" in str(repro) or "\r" in str(repro)):
+        # left-out reads the body and queue.md back with splitlines(), which also breaks at U+2028 and \x85, so the same call decides what counts as multi-line.
+        if repro is not None and str(repro).splitlines() not in ([str(repro)], []):
             # Joining the lines would publish a different command, so point at the ledger that holds the exact one.
             span = f"multi-line; run it from {review_dir}/ledger.jsonl"
         else:
