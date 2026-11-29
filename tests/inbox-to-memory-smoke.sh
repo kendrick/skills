@@ -5940,88 +5940,93 @@ rm -rf "$cl_tmp"
 # detect-scope.sh (#420)
 # ---------------------------------------------------------------------------
 
-ds=inbox-to-memory/scripts/detect-scope.sh
-require_file "$ds"
-[[ -x "$ds" ]] || { echo "$ds must be executable" >&2; exit 1; }
-bash -n "$ds"
+dt=inbox-to-memory/scripts/detect-scope.sh
+require_file "$dt"
+[[ -x "$dt" ]] || { echo "$dt must be executable" >&2; exit 1; }
+bash -n "$dt"
 
-ds_tmp="$(mktemp -d "${TMPDIR:-/tmp}/i2m-detect.XXXXXX")"
-ds_bad=0
-ds_fail() {
+dt_tmp="$(mktemp -d "${TMPDIR:-/tmp}/i2m-detect.XXXXXX")"
+dt_bad=0
+dt_fail() {
   echo "detect-scope.sh: $1" >&2
-  ds_bad=1
+  dt_bad=1
 }
 # Phase 1's consumer is the agent reading stdout, so every case compares the
 # exact three lines. Roots print physical (pwd -P), so expectations do too.
-ds_expect() { # <label> <start-dir> <root-dir> <tier> <mode>
+dt_expect() { # <label> <start-dir> <root-dir> <tier> <mode>
   local out want rc=0
-  out="$(bash "$ds" "$2" 2>/dev/null)" || rc=$?
+  out="$(bash "$dt" "$2" 2>/dev/null)" || rc=$?
   want="root: $(cd "$3" && pwd -P)"$'\n'"tier: $4"$'\n'"mode: $5"
-  [[ "$rc" == 0 ]] || ds_fail "$1 exited $rc"
-  [[ "$out" == "$want" ]] || ds_fail "$1 printed '$out', not '$want'"
+  [[ "$rc" == 0 ]] || dt_fail "$1 exited $rc"
+  [[ "$out" == "$want" ]] || dt_fail "$1 printed '$out', not '$want'"
 }
-ds_lint_accepts() { # <label> <root-dir>
+dt_lint_accepts() { # <label> <root-dir>
   local err
   err="$(bash "$lint" "$2" 2>&1 >/dev/null || true)"
   if grep -q 'not an opted-in scope' <<<"$err"; then
-    ds_fail "$1: lint-scope.sh refuses the root detect-scope.sh printed"
+    dt_fail "$1: lint-scope.sh refuses the root detect-scope.sh printed"
   fi
 }
 
-ds_tiers="$fixtures/evals/scope-tiers"
-ds_expect "criterion 1 (project from its notes/)" "$ds_tiers/projects/claims-intake/notes" "$ds_tiers/projects/claims-intake" project unknown
-ds_expect "pursuits parent is a project too" "$ds_tiers/pursuits/underwriting-assist" "$ds_tiers/pursuits/underwriting-assist" project unknown
-ds_expect "criterion 2 (client root)" "$ds_tiers" "$ds_tiers" client lightweight
-ds_expect "criterion 3 (journal)" "$fixtures/journal-v1" "$fixtures/journal-v1" journal unknown
-ds_lint_accepts "project root" "$ds_tiers/projects/claims-intake"
-ds_lint_accepts "client root" "$ds_tiers"
+dt_tiers="$fixtures/evals/scope-tiers"
+dt_expect "criterion 1 (project from its notes/)" "$dt_tiers/projects/claims-intake/notes" "$dt_tiers/projects/claims-intake" project unknown
+dt_expect "pursuits parent is a project too" "$dt_tiers/pursuits/underwriting-assist" "$dt_tiers/pursuits/underwriting-assist" project unknown
+dt_expect "criterion 2 (client root)" "$dt_tiers" "$dt_tiers" client lightweight
+dt_expect "criterion 3 (journal)" "$fixtures/journal-v1" "$fixtures/journal-v1" journal unknown
+dt_lint_accepts "project root" "$dt_tiers/projects/claims-intake"
+dt_lint_accepts "client root" "$dt_tiers"
 
 # Falsifier, both checks, on a copy so the checked-in fixture stays read-only.
-cp -R "$ds_tiers" "$ds_tmp/tiers"
-rm -rf "$ds_tmp/tiers/projects/claims-intake/_inbox"
-ds_expect "falsifier 1 (project queue removed falls to the client)" "$ds_tmp/tiers/projects/claims-intake/notes" "$ds_tmp/tiers" client lightweight
-rm -rf "$ds_tmp/tiers/_inbox"
-ds_rc=0
-ds_out="$(bash "$ds" "$ds_tmp/tiers" 2>/dev/null)" || ds_rc=$?
-[[ "$ds_rc" == 1 ]] || ds_fail "falsifier 2 (client queue removed) exited $ds_rc, not 1"
-[[ -z "$ds_out" ]] || ds_fail "falsifier 2 printed '$ds_out' on stdout"
+cp -R "$dt_tiers" "$dt_tmp/tiers"
+rm -rf "$dt_tmp/tiers/projects/claims-intake/_inbox"
+dt_expect "falsifier 1 (project queue removed falls to the client)" "$dt_tmp/tiers/projects/claims-intake/notes" "$dt_tmp/tiers" client lightweight
+rm -rf "$dt_tmp/tiers/_inbox"
+dt_rc=0
+dt_out="$(bash "$dt" "$dt_tmp/tiers" 2>/dev/null)" || dt_rc=$?
+[[ "$dt_rc" == 1 ]] || dt_fail "falsifier 2 (client queue removed) exited $dt_rc, not 1"
+[[ -z "$dt_out" ]] || dt_fail "falsifier 2 printed '$dt_out' on stdout"
 
 # Criterion 5: the mode comes from the CLAUDE.md line, never a default.
-cp -R "$ds_tiers" "$ds_tmp/mode"
-sed 's/\*\*Memory mode:\*\* lightweight/**Memory mode:** canonical/' "$ds_tiers/CLAUDE.md" >"$ds_tmp/mode/CLAUDE.md"
-ds_expect "mode edited to canonical" "$ds_tmp/mode" "$ds_tmp/mode" client canonical
-grep -v 'Memory mode:' "$ds_tiers/CLAUDE.md" >"$ds_tmp/mode/CLAUDE.md"
-ds_expect "mode line removed" "$ds_tmp/mode" "$ds_tmp/mode" client unknown
-rm "$ds_tmp/mode/CLAUDE.md"
-ds_expect "no CLAUDE.md" "$ds_tmp/mode" "$ds_tmp/mode" client unknown
+cp -R "$dt_tiers" "$dt_tmp/mode"
+sed 's/\*\*Memory mode:\*\* lightweight/**Memory mode:** canonical/' "$dt_tiers/CLAUDE.md" >"$dt_tmp/mode/CLAUDE.md"
+dt_expect "mode edited to canonical" "$dt_tmp/mode" "$dt_tmp/mode" client canonical
+grep -v 'Memory mode:' "$dt_tiers/CLAUDE.md" >"$dt_tmp/mode/CLAUDE.md"
+dt_expect "mode line removed" "$dt_tmp/mode" "$dt_tmp/mode" client unknown
+rm "$dt_tmp/mode/CLAUDE.md"
+dt_expect "no CLAUDE.md" "$dt_tmp/mode" "$dt_tmp/mode" client unknown
 
 # Criterion 6: nothing opted in above the start, and nothing created.
-mkdir -p "$ds_tmp/empty/a/b"
-ds_before="$(find "$ds_tmp/empty" | sort)"
-ds_rc=0
-ds_out="$(bash "$ds" "$ds_tmp/empty/a/b" 2>/dev/null)" || ds_rc=$?
-[[ "$ds_rc" == 1 ]] || ds_fail "an unopted start exited $ds_rc, not 1"
-[[ -z "$ds_out" ]] || ds_fail "an unopted start printed '$ds_out' on stdout"
-[[ "$ds_before" == "$(find "$ds_tmp/empty" | sort)" ]] || ds_fail "an unopted start created files"
+mkdir -p "$dt_tmp/empty/a/b"
+dt_before="$(find "$dt_tmp/empty" | sort)"
+dt_rc=0
+dt_out="$(bash "$dt" "$dt_tmp/empty/a/b" 2>/dev/null)" || dt_rc=$?
+[[ "$dt_rc" == 1 ]] || dt_fail "an unopted start exited $dt_rc, not 1"
+[[ -z "$dt_out" ]] || dt_fail "an unopted start printed '$dt_out' on stdout"
+[[ "$dt_before" == "$(find "$dt_tmp/empty" | sort)" ]] || dt_fail "an unopted start created files"
 
-ds_rc=0
-bash "$ds" "$ds_tmp/does-not-exist" >/dev/null 2>&1 || ds_rc=$?
-[[ "$ds_rc" == 2 ]] || ds_fail "a nonexistent start exited $ds_rc, not 2"
-ds_rc=0
-bash "$ds" a b >/dev/null 2>&1 || ds_rc=$?
-[[ "$ds_rc" == 2 ]] || ds_fail "two arguments exited $ds_rc, not 2"
+dt_rc=0
+bash "$dt" "$dt_tmp/does-not-exist" >/dev/null 2>&1 || dt_rc=$?
+[[ "$dt_rc" == 2 ]] || dt_fail "a nonexistent start exited $dt_rc, not 2"
+dt_rc=0
+bash "$dt" a b >/dev/null 2>&1 || dt_rc=$?
+[[ "$dt_rc" == 2 ]] || dt_fail "two arguments exited $dt_rc, not 2"
 
 # Drift pin: the opted-in condition is copied from lint-scope.sh, so a change to
 # either copy has to fail here. Both are read live; nothing is hard-coded.
-ds_cond() { # <file> <scope-var>
+dt_cond() { # <file> <scope-var>
   awk '/^ *if \{ \[\[ ! -d "\$[a-z_]*\/_inbox" \]\]/ {on=1} on {print} on && /then$/ {exit}' "$1" | sed -e 's/^ *//' -e "s/\$$2/\$S/g"
 }
-ds_lint_cond="$(ds_cond "$lint" scope)"
-ds_det_cond="$(ds_cond "$ds" dir)"
-[[ -n "$ds_lint_cond" ]] || ds_fail "could not find the opted-in condition in lint-scope.sh"
-[[ "$ds_lint_cond" == "$ds_det_cond" ]] || ds_fail "the opted-in condition drifted from lint-scope.sh"$'\n'"lint: $ds_lint_cond"$'\n'"detect: $ds_det_cond"
+dt_lint_cond="$(dt_cond "$lint" scope)"
+dt_det_cond="$(dt_cond "$dt" dir)"
+[[ -n "$dt_lint_cond" ]] || dt_fail "could not find the opted-in condition in lint-scope.sh"
+[[ "$dt_lint_cond" == "$dt_det_cond" ]] || dt_fail "the opted-in condition drifted from lint-scope.sh"$'\n'"lint: $dt_lint_cond"$'\n'"detect: $dt_det_cond"
 
-rm -rf "$ds_tmp"
-[[ "$ds_bad" == 0 ]] || exit 1
+# The mode pattern is new-record.sh's fallback grep, so pin the two copies too.
+dt_pat='\*\*Memory mode:\*\* (lightweight|canonical)'
+grep -qF -- "$dt_pat" inbox-to-memory/scripts/new-record.sh || dt_fail "new-record.sh no longer holds the mode pattern detect-scope.sh copies"
+grep -qF -- "$dt_pat" "$dt" || dt_fail "detect-scope.sh's mode pattern drifted from new-record.sh"
+
+rm -rf "$dt_tmp"
+[[ "$dt_bad" == 0 ]] || exit 1
 
 echo "inbox-to-memory smoke: ok"

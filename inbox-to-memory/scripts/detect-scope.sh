@@ -24,10 +24,13 @@
 # pursuits or projects, else client. normalize-entities.sh draws the same line.
 #
 # mode: the first `**Memory mode:** lightweight|canonical` in <root>/CLAUDE.md,
-# the same pattern new-record.sh reads. A missing file, a missing line, or an
-# unfilled {{MEMORY_MODE}} placeholder prints unknown, never a guessed default:
-# the wrong mode flags candidates against the wrong type set. A journal has no
-# such line, so it prints unknown too. Nothing else in CLAUDE.md is read.
+# the pattern new-record.sh falls back to. It does not read memory-bank.yaml,
+# which new-record.sh lets win when one exists, so a scope whose bank and
+# CLAUDE.md disagree reports CLAUDE.md's mode here while new-record.sh files by
+# the bank's. A missing file, a missing line, or an unfilled {{MEMORY_MODE}}
+# placeholder prints unknown, never a guessed default: the wrong mode flags
+# candidates against the wrong type set. A journal has no such line, so it
+# prints unknown too. Nothing else in CLAUDE.md is read.
 #
 # root prints physical (pwd -P) so every caller can reproduce the spelling; on
 # macOS a /tmp start reports /private/tmp/....
