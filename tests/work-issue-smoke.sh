@@ -1864,6 +1864,14 @@ set -e
 # fails. `receipt-setup-notice` puts it behind a receipt marker, so it fails if
 # the notice is read from the raw opening. `finding-quotes-notice` is a P1 that
 # quotes the notice mid-body, so it fails if the notice matches anywhere.
+# #520: rootstock#90's usage-limit notice scored `findings`. `usage-limit` is
+# that comment and fails if the opening stops matching. `usage-limit-human-author`
+# posts it as a human, so an author rule fails. `receipt-usage-limit` puts it
+# behind a receipt marker, so it fails if the opening is read raw.
+# `finding-quotes-usage-limit` is a P1 quoting the opening mid-body, so it fails
+# if the match is anywhere in the body. These fixtures date the notice
+# 2026-11-29, after the suite's SINCE; the real 2026-09-28 comment would be
+# skipped as old and score `pending` for the wrong reason.
 pr_bundles_dir=tests/fixtures/work-issue/pr-bundles
 declare -a codex_comment_cases=(
   "codex-status-only.json:pending"
@@ -1880,6 +1888,10 @@ declare -a codex_comment_cases=(
   "codex-setup-notice-human-author.json:pending"
   "codex-receipt-setup-notice.json:pending"
   "codex-finding-quotes-notice.json:findings"
+  "codex-usage-limit.json:pending"
+  "codex-usage-limit-human-author.json:pending"
+  "codex-receipt-usage-limit.json:pending"
+  "codex-finding-quotes-usage-limit.json:findings"
 )
 for case in "${codex_comment_cases[@]}"; do
   fixture="${case%%:*}"
@@ -1905,6 +1917,14 @@ grep -Fq "comment approval by chatgpt-codex-connector[bot] 2026-10-09T03:01:33Z 
 grep -Fq "comment approval by chatgpt-codex-connector[bot] 2026-10-16T14:25:14Z https://github.com/kendrick/long-term-memory-kit/pull/78#issuecomment-6217615501" \
   <<<"$(python3 "$run_state" review 202 --since 2026-10-09T02:55:20Z --author kendrick --input "$pr_bundles_dir/codex-no-issues-receipt.json")" || {
   echo "a receipt-marked no-issues verdict should print a comment approval line with its URL" >&2
+  exit 1
+}
+
+# A `pending` alone can't tell a usage-limit notice from an hour of silence, so
+# the poll-cap stop needs this line to say Codex declined (#520).
+grep -Fq "usage-limit notice by chatgpt-codex-connector[bot] 2026-11-29T19:13:00Z https://github.com/kendrick/rootstock/pull/90#issuecomment-5875919035" \
+  <<<"$(python3 "$run_state" review 202 --since 2026-10-09T02:55:20Z --author kendrick --input "$pr_bundles_dir/codex-usage-limit.json")" || {
+  echo "a usage-limit notice should print a usage-limit notice line with its URL" >&2
   exit 1
 }
 

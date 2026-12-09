@@ -184,9 +184,15 @@ BARE_APPROVALS = frozenset(
 # notice instead, which scored `findings` on PR #219 (#221). The notice scores
 # nothing, like the status comment. `SETUP_NOTICE_OPENING` stops at the link
 # text, so a moved settings URL doesn't break the match.
+# When Codex's review quota runs out, `@codex review` gets a usage-limit notice
+# instead, which scored `findings` on rootstock#90 (#520). It scores nothing too,
+# but `classify` prints a line for it so a poll-cap stop can say Codex declined
+# rather than leave an hour of `pending` unexplained. `USAGE_LIMIT_OPENING` stops
+# before the dashboard link for the same reason the setup constant stops at its.
 STATUS_MARKER = "<!-- codex-pull-request-review-summary -->"
 NO_ISSUES_OPENING = "Codex Review: Didn't find any major issues"
 SETUP_NOTICE_OPENING = "To use Codex here, [create an environment for this repo]"
+USAGE_LIMIT_OPENING = "You have reached your Codex usage limits"
 
 _STRIPPABLE = "*_`~#>!.,:;?()[]\"' \t\n👍✅🎉"
 
@@ -903,6 +909,12 @@ def classify(bundle, since, author, invoker=None, unanswered=False):
             )
             continue
         if visible.startswith(SETUP_NOTICE_OPENING):
+            continue
+        if visible.startswith(USAGE_LIMIT_OPENING):
+            lines.append(
+                f"usage-limit notice by {comment['author']} {show_ts(created)} "
+                f"{show_or_unknown(comment.get('url'))}"
+            )
             continue
         if is_bare_approval(comment["body"]):
             continue
