@@ -943,7 +943,7 @@ require_text _maintenance/work-issue/RATIONALE.md "Excluding the claim's path fr
 # `findings` outranks `cleared` for a reason: a reviewer can leave an approving
 # reaction and a blocking thread in one pass. A dropped row here is a state the
 # triage step can no longer reach.
-require_text work-issue/SKILL.md "| findings | any unresolved review thread whose root comment, or whose latest comment from a login other than the author, is newer than SINCE; or a \`CHANGES_REQUESTED\` review newer than SINCE; or a pull-request-level or issue comment newer than SINCE from a login other than the author that is not a bare approval, does not open with Codex's review-summary marker comment, and, read after any leading HTML comments, does not open with Codex's no-issues verdict or its create-an-environment setup notice |"
+require_text work-issue/SKILL.md "| findings | any unresolved review thread whose root comment, or whose latest comment from a login other than the author, is newer than SINCE; or a \`CHANGES_REQUESTED\` review newer than SINCE; or a pull-request-level or issue comment newer than SINCE from a login other than the author that is not a bare approval, does not open with Codex's review-summary marker comment, and, read after any leading HTML comments, does not open with Codex's no-issues verdict, its create-an-environment setup notice, or its usage-limit notice |"
 require_text work-issue/SKILL.md "| cleared | no findings, and either an \`APPROVED\` review newer than SINCE, or a \`+1\` reaction on the pull request (\`gh api repos/{owner}/{repo}/issues/<pr>/reactions\`) newer than SINCE from a login other than the author, or a comment newer than SINCE from a login other than the author that opens with Codex's no-issues verdict, read after any leading HTML comments |"
 require_text work-issue/SKILL.md "| pending | neither |"
 
@@ -1864,6 +1864,14 @@ set -e
 # fails. `receipt-setup-notice` puts it behind a receipt marker, so it fails if
 # the notice is read from the raw opening. `finding-quotes-notice` is a P1 that
 # quotes the notice mid-body, so it fails if the notice matches anywhere.
+# #520: rootstock#90's usage-limit notice scored `findings`. `usage-limit` is
+# that comment and fails if the opening stops matching. `usage-limit-human-author`
+# posts it as a human, so an author rule fails. `receipt-usage-limit` puts it
+# behind a receipt marker, so it fails if the opening is read raw.
+# `finding-quotes-usage-limit` is a P1 quoting the opening mid-body, so it fails
+# if the match is anywhere in the body. These fixtures date the notice
+# 2026-11-29, after the suite's SINCE; the real 2026-09-28 comment would be
+# skipped as old and score `pending` for the wrong reason.
 pr_bundles_dir=tests/fixtures/work-issue/pr-bundles
 declare -a codex_comment_cases=(
   "codex-status-only.json:pending"
@@ -1880,6 +1888,10 @@ declare -a codex_comment_cases=(
   "codex-setup-notice-human-author.json:pending"
   "codex-receipt-setup-notice.json:pending"
   "codex-finding-quotes-notice.json:findings"
+  "codex-usage-limit.json:pending"
+  "codex-usage-limit-human-author.json:pending"
+  "codex-receipt-usage-limit.json:pending"
+  "codex-finding-quotes-usage-limit.json:findings"
 )
 for case in "${codex_comment_cases[@]}"; do
   fixture="${case%%:*}"
@@ -1908,6 +1920,14 @@ grep -Fq "comment approval by chatgpt-codex-connector[bot] 2026-10-16T14:25:14Z 
   exit 1
 }
 
+# A `pending` alone can't tell a usage-limit notice from an hour of silence, so
+# the poll-cap stop needs this line to say Codex declined (#520).
+grep -Fq "usage-limit notice by chatgpt-codex-connector[bot] 2026-11-29T19:13:00Z https://github.com/kendrick/rootstock/pull/90#issuecomment-5875919035" \
+  <<<"$(python3 "$run_state" review 202 --since 2026-10-09T02:55:20Z --author kendrick --input "$pr_bundles_dir/codex-usage-limit.json")" || {
+  echo "a usage-limit notice should print a usage-limit notice line with its URL" >&2
+  exit 1
+}
+
 # Ledger row 143 keys the rule on the comment's opening, never its author, and
 # #204's Non-Goals keep the summary table's Status column out of scoring. Both
 # are Deliberately Not Built rows, and these refutes pin them. A Status reader
@@ -1919,6 +1939,7 @@ require_text _maintenance/work-issue/RATIONALE.md "Keying the status and no-issu
 require_text _maintenance/work-issue/RATIONALE.md "Pinned by a \`refute_text\` on \`Completed\` in \`scripts/run-state.py\`"
 require_text _maintenance/work-issue/RATIONALE.md "| 154 | \`run-state.py\` matches Codex's no-issues verdict against a comment's visible opening"
 require_text _maintenance/work-issue/RATIONALE.md "| 155 | A comment whose visible opening starts with \`SETUP_NOTICE_OPENING\`"
+require_text _maintenance/work-issue/RATIONALE.md "| 233 | A comment whose visible opening starts with \`USAGE_LIMIT_OPENING\`"
 require_text _maintenance/work-issue/RATIONALE.md "| Parsing the status comment's \`codex-review-state:v1\` JSON |"
 require_text work-issue/references/triage.md "The verdict is matched by the comment's opening, read after any leading HTML comments, never by who posted it."
 # Deliberately Not Built: no parsing the status comment's codex-review-state:v1 JSON (row 154, #237's Non-Goals).
