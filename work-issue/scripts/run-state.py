@@ -188,7 +188,7 @@ BARE_APPROVALS = frozenset(
 # instead, which scored `findings` on rootstock#90 (#520). It scores nothing too,
 # but `classify` prints a line for it so a poll-cap stop can say Codex declined
 # rather than leave an hour of `pending` unexplained. `USAGE_LIMIT_OPENING` stops
-# before the dashboard link for the same reason the setup constant stops at its.
+# before the dashboard link for the same reason the setup constant stops at its link text.
 STATUS_MARKER = "<!-- codex-pull-request-review-summary -->"
 NO_ISSUES_OPENING = "Codex Review: Didn't find any major issues"
 SETUP_NOTICE_OPENING = "To use Codex here, [create an environment for this repo]"
