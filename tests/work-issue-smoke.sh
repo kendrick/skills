@@ -944,7 +944,7 @@ require_text _maintenance/work-issue/RATIONALE.md "Excluding the claim's path fr
 # reaction and a blocking thread in one pass. A dropped row here is a state the
 # triage step can no longer reach.
 require_text work-issue/SKILL.md "| findings | any unresolved review thread whose root comment, or whose latest comment from a login other than the author, is newer than SINCE; or a \`CHANGES_REQUESTED\` review newer than SINCE; or a pull-request-level or issue comment newer than SINCE from a login other than the author that is not a bare approval, does not open with Codex's review-summary marker comment, and, read after any leading HTML comments, does not open with Codex's no-issues verdict, its create-an-environment setup notice, or its usage-limit notice |"
-require_text work-issue/SKILL.md "| cleared | no findings, and either an \`APPROVED\` review newer than SINCE, or a \`+1\` reaction on the pull request (\`gh api repos/{owner}/{repo}/issues/<pr>/reactions\`) newer than SINCE from a login other than the author, or a comment newer than SINCE from a login other than the author that opens with Codex's no-issues verdict, read after any leading HTML comments |"
+require_text work-issue/SKILL.md "| cleared | no findings, and either an \`APPROVED\` review newer than SINCE, or a \`+1\` reaction on the pull request (\`gh api repos/{owner}/{repo}/issues/<pr>/reactions\`) newer than SINCE from a login other than the author, or a comment newer than SINCE from a login other than the author that opens with Codex's no-issues verdict, read after any leading HTML comments; the \`+1\` reaction and the verdict count only where the newest \`Reviewed commit:\` line newer than SINCE from a login other than the author names the pull request's head, or no such line exists |"
 require_text work-issue/SKILL.md "| pending | neither |"
 
 # Marking a thread resolved is the reviewer's own signal that somebody read
@@ -1872,6 +1872,13 @@ set -e
 # if the match is anywhere in the body. These fixtures date the notice
 # 2026-11-29, after the suite's SINCE; the real 2026-09-28 comment would be
 # skipped as old and score `pending` for the wrong reason.
+# #519: working-memory-kit#95's verdict for `d1841ef` landed after the push of
+# `15d5c7d` and cleared it. `stale-commit` fails if the head check is gone,
+# `stale-commit-reaction` fails if the `+1` still clears on its own, and
+# `current-commit` fails if the check compares the wrong way or drops a
+# matching prefix. The stale and current fixtures differ only in the SHA, which
+# is the issue's first falsifier. `stale-then-current` holds a stale verdict and
+# a later current one and expects `cleared`, so it fails if the oldest line wins.
 pr_bundles_dir=tests/fixtures/work-issue/pr-bundles
 declare -a codex_comment_cases=(
   "codex-status-only.json:pending"
@@ -1892,6 +1899,10 @@ declare -a codex_comment_cases=(
   "codex-usage-limit-human-author.json:pending"
   "codex-receipt-usage-limit.json:pending"
   "codex-finding-quotes-usage-limit.json:findings"
+  "codex-no-issues-stale-commit.json:pending"
+  "codex-no-issues-stale-commit-reaction.json:pending"
+  "codex-no-issues-current-commit.json:cleared"
+  "codex-no-issues-stale-then-current.json:cleared"
 )
 for case in "${codex_comment_cases[@]}"; do
   fixture="${case%%:*}"
@@ -1920,6 +1931,18 @@ grep -Fq "comment approval by chatgpt-codex-connector[bot] 2026-10-16T14:25:14Z 
   exit 1
 }
 
+# A voided verdict has to say why it didn't clear, or the poll's `pending`
+# reads as no review at all (#519).
+stale_out="$(python3 "$run_state" review 202 --since 2026-10-09T02:55:20Z --author kendrick --input "$pr_bundles_dir/codex-no-issues-stale-commit-reaction.json")"
+grep -Fq "stale approval by chatgpt-codex-connector 2026-11-18T03:59:57Z u2 (reviewed d1841ef, head 15d5c7de2a)" <<<"$stale_out" || {
+  echo "a stale verdict should print a stale approval line naming both SHAs" >&2
+  exit 1
+}
+grep -Fq "stale reaction +1 by chatgpt-codex-connector[bot] 2026-11-18T03:59:58Z (reviewed d1841ef, head 15d5c7de2a)" <<<"$stale_out" || {
+  echo "a +1 after a stale verdict should print a stale reaction line" >&2
+  exit 1
+}
+
 # A `pending` alone can't tell a usage-limit notice from an hour of silence, so
 # the poll-cap stop needs this line to say Codex declined (#520).
 grep -Fq "usage-limit notice by chatgpt-codex-connector[bot] 2026-11-29T19:13:00Z https://github.com/kendrick/rootstock/pull/90#issuecomment-5875919035" \
@@ -1941,6 +1964,7 @@ require_text _maintenance/work-issue/RATIONALE.md "| 154 | \`run-state.py\` matc
 require_text _maintenance/work-issue/RATIONALE.md "| 155 | A comment whose visible opening starts with \`SETUP_NOTICE_OPENING\`"
 require_text _maintenance/work-issue/RATIONALE.md "| 233 | A comment whose visible opening starts with \`USAGE_LIMIT_OPENING\`"
 require_text _maintenance/work-issue/RATIONALE.md "| Parsing the status comment's \`codex-review-state:v1\` JSON |"
+require_text _maintenance/work-issue/RATIONALE.md "| 234 | Where the bundle carries \`head_sha\`, Codex's no-issues verdict"
 require_text work-issue/references/triage.md "The verdict is matched by the comment's opening, read after any leading HTML comments, never by who posted it."
 # Deliberately Not Built: no parsing the status comment's codex-review-state:v1 JSON (row 154, #237's Non-Goals).
 refute_text work-issue/scripts/run-state.py "codex-review-state"

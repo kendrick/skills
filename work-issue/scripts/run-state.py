@@ -384,6 +384,7 @@ query($owner: String!, $name: String!, $pr: Int!, $pageSize: Int!, $after: Strin
     pullRequest(number: $pr) {
       author { login }
       state
+      headRefOid
       reviews(first: $pageSize, after: $after) {
         nodes { state author { login } submittedAt databaseId body url }
         pageInfo { hasNextPage endCursor }
@@ -549,6 +550,7 @@ def gather(pr):
     return {
         "state": reviews_pull.get("state"),
         "author": _login(reviews_pull.get("author")),
+        "head_sha": reviews_pull.get("headRefOid"),
         "reactions": [
             {
                 "content": r.get("content"),
@@ -711,6 +713,10 @@ def check_bundle(bundle):
         problems.append(
             f"bundle: state is {bundle['state']!r}, expected one of {', '.join(PR_STATES)}"
         )
+    if "head_sha" in bundle and not isinstance(bundle["head_sha"], (str, type(None))):
+        problems.append(
+            f"bundle: head_sha is {type(bundle['head_sha']).__name__}, expected str or NoneType"
+        )
     if problems:
         raise InputError(problems)
     for index, thread in enumerate(bundle["threads"]):
@@ -803,6 +809,30 @@ def classify(bundle, since, author, invoker=None, unanswered=False):
         # own second reviewed the new push. Strict `>` lost it for good.
         return moment is not None and (since is None or moment >= since)
 
+    # A verdict Codex finishes after a push still names the commit it read, and
+    # on working-memory-kit#95 one for d1841ef cleared 15d5c7d, which nobody had
+    # reviewed (#519). Only non-self text counts, since the run's own replies
+    # can quote an old SHA. Timestamps parse into a scratch list because the
+    # loops below report a bad one.
+    stale_sha = None
+    head_sha = bundle.get("head_sha")
+    if isinstance(head_sha, str) and head_sha:
+        named = []
+        timed_items = [
+            (c, c.get("created_at")) for c in bundle["comments"]
+        ] + [(r, r.get("submitted_at")) for r in bundle["reviews"]]
+        for position, (item, stamp) in enumerate(timed_items):
+            if normalize_login(item.get("author")) in self_keys:
+                continue
+            moment = parse_ts(stamp, "reviewed-commit scan", [])
+            body = item.get("body")
+            match = REVIEWED_COMMIT.search(body) if isinstance(body, str) else None
+            if match and newer(moment):
+                named.append((moment, position, match.group(1).lower()))
+        if named and not head_sha.lower().startswith(max(named)[2]):
+            stale_sha = max(named)[2]
+    stale_note = f"(reviewed {stale_sha}, head {head_sha[:10]})" if stale_sha else ""
+
     for index, thread in enumerate(bundle["threads"]):
         created = parse_ts(
             thread["root_created_at"], f"threads[{index}].root_created_at", problems
@@ -868,6 +898,11 @@ def classify(bundle, since, author, invoker=None, unanswered=False):
             continue
         if normalize_login(reaction["user"]) in self_keys:
             continue
+        if stale_sha:
+            lines.append(
+                f"stale reaction +1 by {reaction['user']} {show_ts(created)} {stale_note}"
+            )
+            continue
         approving = True
         lines.append(f"reaction +1 by {reaction['user']} {show_ts(created)}")
 
@@ -902,6 +937,12 @@ def classify(bundle, since, author, invoker=None, unanswered=False):
             continue
         visible = visible_opening(comment["body"])
         if visible.startswith(NO_ISSUES_OPENING):
+            if stale_sha:
+                lines.append(
+                    f"stale approval by {comment['author']} {show_ts(created)} "
+                    f"{show_or_unknown(comment.get('url'))} {stale_note}"
+                )
+                continue
             approving = True
             lines.append(
                 f"comment approval by {comment['author']} {show_ts(created)} "
