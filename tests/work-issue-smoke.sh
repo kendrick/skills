@@ -1877,7 +1877,8 @@ set -e
 # `stale-commit-reaction` fails if the `+1` still clears on its own, and
 # `current-commit` fails if the check compares the wrong way or drops a
 # matching prefix. The stale and current fixtures differ only in the SHA, which
-# is the issue's first falsifier.
+# is the issue's first falsifier. `stale-then-current` holds a stale verdict and
+# a later current one and expects `cleared`, so it fails if the oldest line wins.
 pr_bundles_dir=tests/fixtures/work-issue/pr-bundles
 declare -a codex_comment_cases=(
   "codex-status-only.json:pending"
@@ -1901,6 +1902,7 @@ declare -a codex_comment_cases=(
   "codex-no-issues-stale-commit.json:pending"
   "codex-no-issues-stale-commit-reaction.json:pending"
   "codex-no-issues-current-commit.json:cleared"
+  "codex-no-issues-stale-then-current.json:cleared"
 )
 for case in "${codex_comment_cases[@]}"; do
   fixture="${case%%:*}"

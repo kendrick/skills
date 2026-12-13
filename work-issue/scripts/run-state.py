@@ -818,17 +818,17 @@ def classify(bundle, since, author, invoker=None, unanswered=False):
     head_sha = bundle.get("head_sha")
     if isinstance(head_sha, str) and head_sha:
         named = []
-        sources = [
+        timed_items = [
             (c, c.get("created_at")) for c in bundle["comments"]
         ] + [(r, r.get("submitted_at")) for r in bundle["reviews"]]
-        for order, (item, stamp) in enumerate(sources):
+        for position, (item, stamp) in enumerate(timed_items):
             if normalize_login(item.get("author")) in self_keys:
                 continue
             moment = parse_ts(stamp, "reviewed-commit scan", [])
             body = item.get("body")
             match = REVIEWED_COMMIT.search(body) if isinstance(body, str) else None
             if match and newer(moment):
-                named.append((moment, order, match.group(1).lower()))
+                named.append((moment, position, match.group(1).lower()))
         if named and not head_sha.lower().startswith(max(named)[2]):
             stale_sha = max(named)[2]
     stale_note = f"(reviewed {stale_sha}, head {head_sha[:10]})" if stale_sha else ""
