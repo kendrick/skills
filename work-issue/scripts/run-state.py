@@ -194,6 +194,10 @@ NO_ISSUES_OPENING = "Codex Review: Didn't find any major issues"
 SETUP_NOTICE_OPENING = "To use Codex here, [create an environment for this repo]"
 USAGE_LIMIT_OPENING = "You have reached your Codex usage limits"
 
+# On a public repo anyone can comment, and a finding's text reaches a worker
+# that has a shell. These are the associations GitHub gives people the repo let in.
+INSIDE_ASSOCIATIONS = frozenset(("OWNER", "MEMBER", "COLLABORATOR"))
+
 _STRIPPABLE = "*_`~#>!.,:;?()[]\"' \t\n👍✅🎉"
 
 PROBE_FIELDS = (
@@ -386,7 +390,7 @@ query($owner: String!, $name: String!, $pr: Int!, $pageSize: Int!, $after: Strin
       state
       headRefOid
       reviews(first: $pageSize, after: $after) {
-        nodes { state author { login } submittedAt databaseId body url }
+        nodes { state author { login __typename } authorAssociation submittedAt databaseId body url }
         pageInfo { hasNextPage endCursor }
       }
     }
@@ -407,10 +411,10 @@ query($owner: String!, $name: String!, $pr: Int!, $pageSize: Int!, $after: Strin
           id
           isResolved
           root: comments(first: 1) {
-            nodes { author { login } createdAt body databaseId url }
+            nodes { author { login __typename } authorAssociation createdAt body databaseId url }
           }
           latest: comments(last: 20) {
-            nodes { author { login } createdAt body databaseId url }
+            nodes { author { login __typename } authorAssociation createdAt body databaseId url }
           }
         }
         pageInfo { hasNextPage endCursor }
@@ -423,6 +427,47 @@ query($owner: String!, $name: String!, $pr: Int!, $pageSize: Int!, $after: Strin
 
 def _login(node):
     return (node or {}).get("login")
+
+
+def _outside(kind, association):
+    """True when an account is neither a bot nor someone the repo let in.
+
+    Bots pass on type because GitHub reports an installed app's association as
+    `NONE`, the same as a stranger's, and only an app installed on the repo can
+    comment as one. A deleted account has no type and reads as outside."""
+    return kind != "Bot" and association not in INSIDE_ASSOCIATIONS
+
+
+def _author_fields(node):
+    """A GraphQL item's author, whether they are outside, and its body.
+
+    An outside commenter's body is withheld, because the agent quotes findings
+    out of the saved bundle. The URL still leads a human to the text."""
+    author = node.get("author") or {}
+    outside = _outside(author.get("__typename"), node.get("authorAssociation"))
+    return {
+        "author": author.get("login"),
+        "outside": outside,
+        "body": None if outside else node.get("body"),
+    }
+
+
+def _reactor_outside(owner, name, reaction, cache):
+    """`_outside` for a reaction, whose REST shape carries no association.
+
+    Only a `+1` can clear a round, so only a `+1` costs a lookup, one per login.
+    The bot test is the `[bot]` suffix, because this endpoint gives Codex's
+    type as `User`. No person can hold that login: usernames take no brackets."""
+    login = _login(reaction.get("user"))
+    if reaction.get("content") != "+1" or (login or "").endswith("[bot]"):
+        return False
+    if not login:
+        return True
+    if login not in cache:
+        path = f"repos/{owner}/{name}/collaborators/{login}/permission"
+        docs = gh(["api", path], f"gh api {path}")
+        cache[login] = (docs[0] if docs else {}).get("permission") not in ("admin", "write")
+    return cache[login]
 
 
 def _paginate_pr_connection(owner, name, pr, query, field, label):
@@ -471,7 +516,8 @@ def _paginate_pr_connection(owner, name, pr, query, field, label):
 def gather(pr):
     """The bundle shape, read from `gh`.
 
-    Four calls, because no one of them has all of it. REST carries the
+    Four calls, because no one of them has all of it, plus one permission
+    lookup for each human who left a `+1`. REST carries the
     reactions and the issue comments. GraphQL carries the author, the
     reviews, and the review threads with their resolved flag. Reviews and
     threads are two calls, not one, because each paginates on its own
@@ -520,22 +566,23 @@ def gather(pr):
         # and the reviewer's follow-up sat behind it unseen.
         tail = [
             {
-                "author": _login(c.get("author")),
+                **_author_fields(c),
                 "created_at": c.get("createdAt"),
-                "body": c.get("body"),
                 "id": c.get("databaseId"),
                 "url": c.get("url"),
             }
             for c in (((node.get("latest") or {}).get("nodes")) or [])
         ]
         latest = tail[-1] if tail else {}
+        opener = _author_fields(root)
         threads.append(
             {
                 "id": node.get("id"),
                 "is_resolved": node.get("isResolved"),
                 "root_created_at": root.get("createdAt"),
-                "root_author": _login(root.get("author")),
-                "root_body": root.get("body"),
+                "root_author": opener["author"],
+                "root_outside": opener["outside"],
+                "root_body": opener["body"],
                 "root_comment_id": root.get("databaseId"),
                 "root_url": root.get("url"),
                 "last_comment_at": latest.get("created_at"),
@@ -547,6 +594,7 @@ def gather(pr):
             }
         )
 
+    reactors = {}
     return {
         "state": reviews_pull.get("state"),
         "author": _login(reviews_pull.get("author")),
@@ -555,6 +603,7 @@ def gather(pr):
             {
                 "content": r.get("content"),
                 "user": _login(r.get("user")),
+                "outside": _reactor_outside(owner, name, r, reactors),
                 "created_at": r.get("created_at"),
             }
             for r in reactions
@@ -562,10 +611,9 @@ def gather(pr):
         "reviews": [
             {
                 "state": n.get("state"),
-                "author": _login(n.get("author")),
+                **_author_fields(n),
                 "submitted_at": n.get("submittedAt"),
                 "id": n.get("databaseId"),
-                "body": n.get("body"),
                 "url": n.get("url"),
             }
             for n in review_nodes
@@ -573,9 +621,17 @@ def gather(pr):
         "threads": threads,
         "comments": [
             {
-                "author": _login(c.get("user")),
+                **_author_fields(
+                    {
+                        "author": {
+                            "login": _login(c.get("user")),
+                            "__typename": (c.get("user") or {}).get("type"),
+                        },
+                        "authorAssociation": c.get("author_association"),
+                        "body": c.get("body"),
+                    }
+                ),
                 "created_at": c.get("created_at"),
-                "body": c.get("body"),
                 "id": c.get("id"),
                 "url": c.get("html_url"),
             }
@@ -767,6 +823,70 @@ def self_logins(author, invoker=None):
     return keys
 
 
+def drop_outside(bundle, self_keys):
+    """The bundle without its outside commenters' items, and what was dropped.
+
+    One filter ahead of every reader, so a scan added later can't forget the
+    test. An item with no `outside` key, from a bundle saved before the key
+    existed, stays. A self login's item stays too, since it scores as nothing.
+
+    A thread an outsider opened survives only on an inside reply, and then on
+    the reply's terms: the opener's date and text are blanked, so a stranger's
+    `P0` can't rank a maintainer's follow-up. Each dropped entry is (kind,
+    login, timestamp, url)."""
+
+    def outside(flag, login):
+        return bool(flag) and normalize_login(login) not in self_keys
+
+    dropped = []
+
+    def keep(kind, items, who):
+        kept = []
+        for item in items:
+            if outside(item.get("outside"), item.get(who)):
+                dropped.append((kind, item, who))
+            else:
+                kept.append(item)
+        return kept
+
+    trusted = dict(bundle)
+    trusted["reactions"] = keep("reaction", bundle["reactions"], "user")
+    trusted["reviews"] = keep("review", bundle["reviews"], "author")
+    trusted["comments"] = keep("comment", bundle["comments"], "author")
+    trusted["threads"] = []
+    for thread in bundle["threads"]:
+        if thread["is_resolved"]:
+            trusted["threads"].append(thread)
+            continue
+        root_out = outside(thread.get("root_outside"), thread["root_author"])
+        tail = [c for c in (thread.get("comments") or []) if isinstance(c, dict)]
+        if root_out:
+            root = {
+                "author": thread["root_author"],
+                "created_at": thread["root_created_at"],
+                "url": thread.get("root_url"),
+            }
+            dropped.append(("thread", root, "author"))
+            # A short thread's tail repeats its root.
+            tail = [c for c in tail if c.get("id") != thread.get("root_comment_id")]
+        inside = keep("thread", tail, "author")
+        if root_out and not inside:
+            continue
+        if root_out or len(inside) != len(tail):
+            thread = dict(thread, comments=inside)
+            for key in ("at", "author", "body", "id", "url"):
+                thread[f"last_comment_{key}"] = None
+        if root_out:
+            thread.update(root_created_at=None, root_body=None)
+        trusted["threads"].append(thread)
+    return trusted, [
+        (kind, item.get(who), item.get("created_at") or item.get("submitted_at"), item.get("url"))
+        for kind, item, who in dropped
+        if (kind != "reaction" or item["content"] == "+1")
+        and (kind != "review" or item["state"] in DECIDING_REVIEWS)
+    ]
+
+
 def thread_unanswered(thread, self_keys):
     """True when an unresolved thread's newest comment is not a self login's.
 
@@ -796,9 +916,13 @@ def classify(bundle, since, author, invoker=None, unanswered=False):
 
     `invoker` joins `author` as a self login. `unanswered` replaces the SINCE
     test for threads only, with `thread_unanswered`; reviews, comments, and
-    reactions are still scored against SINCE."""
+    reactions are still scored against SINCE.
+
+    An outside commenter's items set no state. Each prints an `ignored:` line,
+    so a human can still open one worth reading."""
     problems = []
     self_keys = self_logins(author, invoker)
+    bundle, dropped = drop_outside(bundle, self_keys)
     lines = []
     findings = False
     approving = False
@@ -964,6 +1088,14 @@ def classify(bundle, since, author, invoker=None, unanswered=False):
             f"comment by {comment['author']} {show_ts(created)} "
             f"{show_or_unknown(comment.get('url'))}"
         )
+
+    for kind, login, stamp, url in dropped:
+        moment = parse_ts(stamp, "outside commenter", problems)
+        if newer(moment) or (unanswered and kind == "thread"):
+            lines.append(
+                f"ignored: outside commenter {show_or_unknown(login)} "
+                f"{show_ts(moment)} {show_or_unknown(url)}"
+            )
 
     if problems:
         raise InputError(problems)
@@ -3246,6 +3378,7 @@ def cmd_adopt(args):
     head = pr_json["headRefName"]
     default = args.default
     self_keys = self_logins(bundle["author"], args.invoker)
+    bundle, _ = drop_outside(bundle, self_keys)
     try:
         named = reviewed_commit(bundle, self_keys)
         seed = deferred_rows(bundle, self_keys)
