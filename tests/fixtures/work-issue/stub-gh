@@ -8,6 +8,8 @@
 #   hang-then-404 hang on call 1, then fail as fail-404
 #   answer        answer every call the way gather() needs, never hang
 #   hang-then-answer  hang on call 1, then answer as `answer`
+#   commenters    answer with one bot, one stranger, and one maintainer item
+#   commenters-no-permission  the same, with the permission lookup failing
 # The answer modes reply per call, keyed on the args: `repo view` gets a
 # nameWithOwner, the paginated REST reads get an empty page, and any GraphQL
 # read gets an OPEN pull request whose reviews and review threads are empty.
@@ -38,6 +40,35 @@ answer() {
       ;;
   esac
 }
+# Field shapes copied from live replies: an app's association is NONE, and a
+# reaction has no association and gives an app's type as User.
+commenters() {
+  local bot='"author": {"login": "review-bot", "__typename": "Bot"}, "authorAssociation": "NONE"'
+  local stranger='"author": {"login": "stranger", "__typename": "User"}, "authorAssociation": "NONE"'
+  local rest='"databaseId": 1, "url": "u", "createdAt": "2026-01-02T00:00:00Z", "submittedAt": "2026-01-02T00:00:00Z", "state": "COMMENTED"'
+  local page='"pageInfo": {"hasNextPage": false, "endCursor": null}'
+  case "$*" in
+    *"/collaborators/stranger/permission") echo '{"permission": "read"}' ;;
+    *"/collaborators/maintainer/permission") echo '{"permission": "write"}' ;;
+    *"/reactions")
+      echo '[{"content": "+1", "created_at": "2026-01-02T00:00:00Z", "user": {"login": "stranger", "type": "User"}},' \
+        '{"content": "+1", "created_at": "2026-01-02T00:00:00Z", "user": {"login": "maintainer", "type": "User"}},' \
+        '{"content": "+1", "created_at": "2026-01-02T00:00:00Z", "user": {"login": "review-bot[bot]", "type": "User"}}]'
+      ;;
+    *"/comments")
+      echo '[{"user": {"login": "stranger", "type": "User"}, "author_association": "NONE", "body": "STRANGER TEXT", "created_at": "2026-01-02T00:00:00Z", "id": 1, "html_url": "u"},' \
+        '{"user": {"login": "review-bot[bot]", "type": "Bot"}, "author_association": "NONE", "body": "bot text", "created_at": "2026-01-02T00:00:00Z", "id": 2, "html_url": "u"}]'
+      ;;
+    "api graphql"*)
+      echo "{\"data\": {\"repository\": {\"pullRequest\": {\"author\": {\"login\": \"stub-author\"}, \"state\": \"OPEN\"," \
+        "\"reviews\": {\"nodes\": [{$stranger, \"body\": \"STRANGER TEXT\", $rest}, {$bot, \"body\": \"bot text\", $rest}], $page}," \
+        "\"reviewThreads\": {\"nodes\": [{\"id\": \"T\", \"isResolved\": false," \
+        "\"root\": {\"nodes\": [{$bot, \"body\": \"bot text\", $rest}]}," \
+        "\"latest\": {\"nodes\": [{$bot, \"body\": \"bot text\", $rest}, {$stranger, \"body\": \"STRANGER TEXT\", $rest}]}}], $page}}}}}"
+      ;;
+    *) answer "$@" ;;
+  esac
+}
 fail_404() {
   echo "gh: Not Found (HTTP 404)" >&2
   exit 1
@@ -49,6 +80,8 @@ case "${STUB_GH_MODE:?STUB_GH_MODE is unset}" in
   fail-404) fail_404 ;;
   hang-then-404) (( n == 1 )) && hang; fail_404 ;;
   answer) answer "$@" ;;
+  commenters) commenters "$@" ;;
+  commenters-no-permission) [[ "$*" == *"/permission" ]] && fail_404; commenters "$@" ;;
   hang-then-answer) (( n == 1 )) && hang; answer "$@" ;;
   *)
     echo "stub-gh: unknown STUB_GH_MODE $STUB_GH_MODE" >&2
