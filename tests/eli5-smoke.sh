@@ -53,11 +53,19 @@ require_text "$skill" "The whole argument is the path of an existing file"
 require_text "$skill" "/eli5 the part about README.md"
 # Restating the last message on a typo would pass for an answer.
 require_text "$skill" "eli5: no file at <path>"
+require_text "$skill" "eli5: no file at <path>\` and stop"
+require_text "$skill" "Never fall back to the last message"
+require_text "$skill" "it has no spaces, and it contains \`/\` or ends in \`.md\`"
 # A caller pastes the result straight into its own message.
 require_text "$skill" "Return only the summary"
 
 require_text "$ledger" "| 1 | \`eli5\` is model-invocable"
 require_text "$ledger" "| 2 | The argument is a file only when the whole argument is an existing path"
-for doc in eli5/README.md README.md; do refute_text "$doc" "fires when you type it"; done
+for doc in eli5/README.md README.md; do
+  refute_text "$doc" "fires when you type it"
+  refute_text "$doc" "fires only when you type it"
+done
+# The file test stays prose; a script is a cut the ledger records.
+[[ ! -e eli5/scripts ]] || { echo "unexpected path: eli5/scripts" >&2; exit 1; }
 
 echo "eli5 smoke: OK"

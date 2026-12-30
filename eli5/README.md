@@ -1,6 +1,6 @@
 # eli5
 
-A skill that makes the agent say that again, plainly.
+A skill that makes the agent say that again, or sum up a file, plainly.
 
 ## Why This Exists
 
@@ -14,7 +14,7 @@ Bare `/eli5` re-pitches the whole last response, including what the tool activit
 
 `/eli5 <path>` summarizes that file and returns only the summary, so a calling skill can paste it into its own message. The argument counts as a file only when the whole argument is the path of an existing file, so `/eli5 the part about README.md` still re-pitches part of the last response. An argument that looks like a path (no spaces, and it contains `/` or ends in `.md`) but names no file gets `eli5: no file at <path>`.
 
-The restatement follows a distilled ASD-STE100: materially shorter than the original, one idea per sentence, imperative mood for anything you should do, one meaning per word, active voice. The rules are the means and plain human talk is the goal, so when a rule would make a sentence sound robotic, the human register wins. And the re-pitch invents nothing. It can offer a concrete example, but only one that illustrates a claim the original already made.
+A restatement or a file summary follows a distilled ASD-STE100: materially shorter than the original, one idea per sentence, imperative mood for anything you should do, one meaning per word, active voice. The rules are the means and plain human talk is the goal, so when a rule would make a sentence sound robotic, the human register wins. And neither one invents anything. It can offer a concrete example, but only one that illustrates a claim the original message or file already made.
 
 ## Install
 

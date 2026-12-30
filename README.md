@@ -107,7 +107,7 @@ Turns a recorded backlog-refinement transcript into enriched Jira issues. It seg
 
 #### [eli5](eli5/README.md)
 
-Type `/eli5` when the agent's last message didn't land, and it says it again—shorter, no jargon, like one human talking to another. Pass the confusing part as an argument (`/eli5 the part about cache invalidation`) to re-pitch just that piece, or a file path (`/eli5 docs/plan.md`) to get a plain summary of that file. The restatement adds no new claims. You or another skill can call it, and the agent shouldn't use it on its own messages unasked. A mashup of `bro` from Lauren Tan's pstack and `wait-what` from Matt Pocock's skills, both MIT.
+Type `/eli5` when the agent's last message didn't land, and it says it again—shorter, no jargon, like one human talking to another. Pass the confusing part as an argument (`/eli5 the part about cache invalidation`) to re-pitch just that piece, or a file path (`/eli5 docs/plan.md`) to get a plain summary of that file. The restatement adds no new claims. You or another skill can call `eli5`, and the agent shouldn't use it on its own messages unasked. A mashup of `bro` from Lauren Tan's pstack and `wait-what` from Matt Pocock's skills, both MIT.
 
 ### Inside a coding session
 

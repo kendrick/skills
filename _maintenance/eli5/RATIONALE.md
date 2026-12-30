@@ -19,8 +19,8 @@ This ledger covers the change in kendrick/skills#543, which lets other skills ca
 
 | Cut | Why | Pinned by |
 | --- | --- | --- |
-| `disable-model-invocation: true` | Decision 1. No sibling skill could reach `eli5` with it set. | `refute_text eli5/SKILL.md "disable-model-invocation: true"` |
-| A script for the file test | Telling a file from text is one existence test on the whole argument, which the agent runs with its own tools. | Nothing pins it. |
+| `disable-model-invocation: true` | Decision 1. No sibling skill could reach `eli5` with it set. | `refute_text eli5/SKILL.md "disable-model-invocation: true"`, and `refute_text` of "fires only when you type it" on both READMEs |
+| A script for the file test | Telling a file from text is one existence test on the whole argument, which the agent runs with its own tools. | The suite fails if `eli5/scripts` exists. |
 | URLs, directories, and several files in one call | #543's Non-Goals. | Nothing pins it. |
 
 ## Known Limitations
