@@ -50,7 +50,7 @@ require_text README.md "npx skills add kendrick/skills"
 
 # --- The map table is the README's index of the collection, and a skill absent
 # from it is a skill nobody installs. Scattering that across the per-skill
-# suites cannot work: eli5 and databricks-api ship no suite to pin from, and a
+# suites cannot work: databricks-api ships no suite to pin from, and a
 # suite pinning a bare flag can be satisfied by the Install section's example
 # instead of the row. So the table's inventory is checked here, against the
 # directories on disk. ---
@@ -162,7 +162,7 @@ require_text AGENTS.md "**A script.** Feed it a malformed input"
 # somewhere in AGENTS.md, which any unrelated mention satisfied: deleting a
 # skill from the exception clause left the suite green while the exception it
 # claimed to pin was gone.
-exception_line="$(grep -F 'carry no `RATIONALE.md`' AGENTS.md | head -1)"
+exception_line="$(grep -F 'carries no `RATIONALE.md`' AGENTS.md | head -1)"
 [[ -n "$exception_line" ]] || {
   echo "AGENTS.md no longer states which skills carry no RATIONALE.md" >&2
   exit 1
@@ -170,8 +170,8 @@ exception_line="$(grep -F 'carry no `RATIONALE.md`' AGENTS.md | head -1)"
 
 names_in() { grep -oE '`[a-z0-9-]+`' <<<"$1" | tr -d '`'; }
 
-no_ledger="$(names_in "$(sed 's/ carry no .*//' <<<"$exception_line")")"
-no_test="$(names_in "$(sed -e 's/.*carry no `RATIONALE.md`, and //' -e 's/ have no smoke test.*//' <<<"$exception_line")")"
+no_ledger="$(names_in "$(sed 's/ carries no .*//' <<<"$exception_line")")"
+no_test="$(names_in "$(sed -e 's/.*carries no `RATIONALE.md`, and //' -e 's/ has no smoke test.*//' <<<"$exception_line")")"
 
 [[ -n "$no_ledger" && -n "$no_test" ]] || {
   echo "could not read the exception sets out of: $exception_line" >&2

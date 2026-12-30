@@ -56,7 +56,7 @@ Each skill's own README covers any CLI it expects.
 | [readme-coauthorship](readme-coauthorship/)        | READMEs, brand-new or long-neglected, root or nested                | `--skill readme-coauthorship` |
 | [file-issue](file-issue/README.md)                 | One GitHub issue, interrogated before it's filed                    | `--skill file-issue`          |
 | [jira-refine](jira-refine/README.md)               | Refinement transcripts into enriched Jira issues                    | `--skill jira-refine`         |
-| [eli5](eli5/README.md)                             | Says the last message again, shorter and without jargon             | `--skill eli5`                |
+| [eli5](eli5/README.md)                             | Says the last message or a file again, in short plain words         | `--skill eli5`                |
 | [adversarial-review](adversarial-review/README.md) | Reviews a diff by trying to break its own findings                  | `--skill adversarial-review`  |
 | [divvy-up](divvy-up/README.md)                     | Runs an approved plan as waves of parallel subagents                | `--skill divvy-up`            |
 | [work-issue](work-issue/README.md)                 | Runs one issue from approved plan to answered review threads        | `--skill work-issue`          |
@@ -107,7 +107,7 @@ Turns a recorded backlog-refinement transcript into enriched Jira issues. It seg
 
 #### [eli5](eli5/README.md)
 
-Type `/eli5` when the agent's last message didn't land, and it says it again—shorter, no jargon, like one human talking to another. Pass the confusing part as an argument (`/eli5 the part about cache invalidation`) to re-pitch just that piece. The restatement adds no new claims and only ever fires when you type it. A mashup of `bro` from Lauren Tan's pstack and `wait-what` from Matt Pocock's skills, both MIT.
+Type `/eli5` when the agent's last message didn't land, and it says it again—shorter, no jargon, like one human talking to another. Pass the confusing part as an argument (`/eli5 the part about cache invalidation`) to re-pitch just that piece, or a file path (`/eli5 docs/plan.md`) to get a plain summary of that file. The restatement adds no new claims. You or another skill can call it, and the agent shouldn't use it on its own messages unasked. A mashup of `bro` from Lauren Tan's pstack and `wait-what` from Matt Pocock's skills, both MIT.
 
 ### Inside a coding session
 
