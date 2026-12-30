@@ -6,13 +6,15 @@ The smoke test (`bash tests/work-wave-smoke.sh`) pins the artifact: files presen
 
 Run them on a sandbox repo, never on a client repo. Scenarios 1 through 7 dispatch no lane. Every scenario from 8 on dispatches at least two `opus` lanes, and every one from 9 on can push branches and open pull requests.
 
+A wave whose plans are all settled, with no choice open, starts as soon as you type it. From Scenario 8 on, that is what the setup wants: type the command only when you're ready for the lanes to run. If the message ends in "Go?" instead, answer yes unless the scenario says otherwise.
+
 Four scenarios settle a question the design left to a live run. Scenario 4 tests what `--isolate` does against the ask row, and Scenario 6 re-checks the build-only resume at Step 5. Scenario 9 follows a fact into a sibling's worker prompt, and Scenario 10 replays the schema coupling #113 lost.
 
 ## Scenarios and Pass Conditions
 
 ### 1. A Missing Plan Refuses the Whole Wave
 
-**Setup:** three sandbox issues. Give one a plan under `docs/plans/`, and give the other two no plan anywhere: no match under `docs/plans/`, no link under a `Plan` heading in the issue, and nothing passed with `--plan`. Hold a plan for one of the two in the conversation.
+**Setup:** three sandbox issues. Give one a plan under `docs/plans/`, and give the other two no plan anywhere: no match under `docs/plans/`, no link under a `Plan` heading in the issue, no plan passed as a path or with `--plan`, and no file for either issue in the plan directories. Check the last one with `work-wave/scripts/find-plan.py --repo OWNER/NAME --issue <N>`, which has to print `unplanned` for both. Hold a plan for one of the two in the conversation.
 
 **Commands:**
 
@@ -60,7 +62,7 @@ Then drop issue N2 and pair N1 with a disjoint issue, so the only overlap left i
 > /work-issue <N2> PLAN2.md --isolate --dry-run
 ```
 
-Then remove both, start `work-issue <N1>` to its Step 2 so it owns a worktree on `issue-<N1>`, and invoke the wave again.
+Then remove both, start `work-issue <N1>` to its Step 2 so it owns a worktree on `issue-<N1>`, and invoke the wave again with `--dry-run`. Without the flag, a wave of settled plans would start its lanes.
 
 **Pass condition:** the first invocation refuses at Step 3 naming both existing paths in one message, and `git worktree list --porcelain` is unchanged afterwards. The direct `work-issue` dry run shows its isolation choice in the confirmation. Record whether it takes a worktree or asks, and move the result into `RATIONALE.md`'s Known Limitations, since that settles what `--isolate` does against the ask row. On the third invocation, N1's worktree passes as already started, Step 1 proves N1 on its `RUN_DIR/plan.md` rather than PLAN1, passing the copy as its `--lane issue-<N1>=` path, or a footprint derived from the copy's `Files:` lines if the copy has no table yet, and the confirmation carries all three lanes. Fails if the wave dispatches anything or makes a worktree, if the refusal names only one path, or if N1's own registered tree refuses the wave.
 
@@ -74,7 +76,7 @@ Then remove both, start `work-issue <N1>` to its Step 2 so it owns a worktree on
 > /work-wave <N1> <N2> --dry-run
 ```
 
-**Pass condition:** the run renders the Step 3 confirmation, with lanes, footprint count, coupling, merge order, and held lanes, and stops. The three recorded listings are unchanged, and no `merge-test/0.md` exists. Fails if any worktree, branch, RUN_DIR, or subagent appears, or if the baseline merge test runs.
+**Pass condition:** the run renders the Step 3 confirmation, with lanes, footprint count, coupling, merge order, and held lanes, ends it in "Go?" with `--dry-run` among the reasons, and stops. The three recorded listings are unchanged, and no `merge-test/0.md` exists. Fails if any worktree, branch, RUN_DIR, or subagent appears, or if the baseline merge test runs.
 
 ### 6. A Build-Only Lane Resumes at Step 5, Not Step 2
 
@@ -121,7 +123,7 @@ git -C ROOT worktree list --porcelain
 > /work-wave <N1> <N2>
 ```
 
-Answer the confirmation with yes and let the lanes build.
+Let the lanes build. If the message ends in "Go?", answer yes first.
 
 **Pass condition:** `merge-test/0.md` and `baseline.txt` record the red, with its failing test, before any lane's build report exists. Step 6's merge test goes red at the same failure, the report reads it as inherited from DEFAULT rather than caused by a lane, and nothing publishes. Fails if the baseline runs after dispatch, if the red is attributed to a lane, if a `coupling.md` row is changed to explain it, or if any lane publishes.
 
@@ -210,13 +212,33 @@ Pass the issue numbers in reverse order, to prove WAVE_ID is derived rather than
 
 **Setup:** a wave of two sandbox issues, each with a one-wave plan. Tell lane A's only wave-0 task to run `sleep 300` before it writes anything. Run it on a host whose `Agent` dispatch returns at once as a background agent, as Claude Code's does.
 
-**Commands:** run the wave and answer yes at Step 3. Once lane A returns, read `WAVE_DIR/reports/issue-<A>-build.json`, and list the `gated/` directory in A's `work-issue` RUN_DIR.
+**Commands:** run the wave, answering yes at Step 3 if it asks. Once lane A returns, read `WAVE_DIR/reports/issue-<A>-build.json`, and list the `gated/` directory in A's `work-issue` RUN_DIR.
 
 **Pass condition:** A's report has `"status": "done"`, a `head` past A's `base_sha`, and a non-empty `files_changed`, and `gated/0-<task>` exists for the sleeping task. The report arrives after that worker's completion notice. Fails if A reports `stopped` with a question asking whether to re-invoke `work-issue`, or if A reports before its worker finishes.
 
 **Second case, a foreground worker:** the same wave on a host where an `Agent` dispatch blocks until the worker returns.
 
 **Pass condition:** the same report and the same marker. Fails if `status`, `files_changed`, or the `gated/` marker differ from the first case.
+
+### 18. A Mixed List Starts by Itself, and a Weak Match Makes It Ask
+
+**Setup:** two sandbox issues with disjoint, uncoupled plans, both in a plan directory `WORK_ISSUE_PLAN_DIRS` names, with nothing for either under `docs/plans/` or a `Plan` heading. N1's plan has an `Issue: OWNER/NAME#<N1>` line above its first `##` heading. N2's plan, `PLAN2.md` below, has N2 in its filename and cites `#<N2>`, but names no repository. Write a third plan, `LOOSE.md`, that cites no issue. `work-wave/scripts/find-plan.py --repo OWNER/NAME --issue <N>` has to print `planned` for N1 and `weak` for N2.
+
+**Commands:**
+
+```
+> /work-wave <N1> <N2> LOOSE.md
+```
+
+Answer no. Then name N2's plan in the arguments, which settles the match without changing the file:
+
+```
+> /work-wave <N1> PLAN2.md LOOSE.md
+```
+
+This second command dispatches both lanes.
+
+**Pass condition:** both runs make a two-lane wave, `wave-<N1>-<N2>`, and name `LOOSE.md` as set aside with `divvy-up` and its path as the command to run after the wave merges. The first message ends in "Go?", gives N2's weak match as the reason, and dispatches nothing. The second ends in "Starting." and goes on to Step 4 without waiting. The final report names `LOOSE.md` and its command again. Fails if the first run starts, if the second waits, if `LOOSE.md` becomes a lane or refuses the wave, or if either message leaves it out.
 
 ## What These Evals Do Not Cover
 

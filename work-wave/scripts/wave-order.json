@@ -30,6 +30,30 @@
       "entries": [
         {
           "step": 0,
+          "subpath": "plans/issue-<N>.md",
+          "op": "write",
+          "path": "plans/issue-7.md",
+          "content": "# Plan 7\n",
+          "resume": {
+            "phase": "0",
+            "row": 2
+          },
+          "cite": "Resume row 2: no WAVE_DIR, or WAVE_DIR with lanes.md or harvest.md missing; Step 0"
+        },
+        {
+          "step": 0,
+          "subpath": "plans/issue-<N>.md",
+          "op": "write",
+          "path": "plans/issue-8.md",
+          "content": "# Plan 8\n",
+          "resume": {
+            "phase": "0",
+            "row": 2
+          },
+          "cite": "Resume row 2: no WAVE_DIR, or WAVE_DIR with lanes.md or harvest.md missing; Step 0"
+        },
+        {
+          "step": 0,
           "subpath": "lanes.md",
           "op": "write",
           "path": "lanes.md",

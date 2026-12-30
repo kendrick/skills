@@ -34,8 +34,7 @@ with nothing pushed. Your worktree will be {{WORKTREE}} and your run directory
 
 Phase: {{PHASE}}.
 
-work-issue's Step 0 confirmation has been put to the user by work-wave and
-answered. Do not ask it again. The answer, for this invocation:
+work-issue's Step 0 confirmation has been answered for this wave, by the user's yes or by the command they typed. Do not ask it again. The answer, for this invocation:
 
 {{GRANT}}
 
