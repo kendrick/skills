@@ -121,8 +121,10 @@ class Plan:
         head = {}
         for m in HEADER.finditer(re.split(r"^##\s", text, maxsplit=1, flags=re.M)[0]):
             head.setdefault(m[1], (m[2].lower(), int(m[3]) if m[3] else None))
-        self.issue_line = head.get("Issue", (None, None))[1]
-        declared = {r for r, _ in head.values()}
+        issue_repo, self.issue_line = head.get("Issue", (None, None))
+        # Issue numbers are per repository, so another tracker's #28 isn't this
+        # repository's #28, even under a Repo: line that names this one.
+        declared = {issue_repo} if issue_repo not in (None, want) else {r for r, _ in head.values()}
 
         named = {
             f"{m[1]}/{m[2]}".lower()

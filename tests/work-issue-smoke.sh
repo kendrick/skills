@@ -311,8 +311,16 @@ require_text work-issue/SKILL.md "told to save to \`RUN_DIR/draft-plan.md\` and 
 require_text work-issue/SKILL.md "with the old draft kept as \`draft-plan.md\` in the run dir moved under \`closed/\`"
 # Deliberately Not Built: saving the draft into the plan directory before approval (row 179, PR #287 r4450540721).
 refute_text work-issue/SKILL.md "told to save to that path and to stop once the plan is saved"
-# The header lines settle a plan's repository, so no saved plan is left needing its path typed.
+# Deliberately Not Built: keeping a saved plan the lookup can't find (rows 179 and 236). The header lines settle a plan's repository, so no saved plan needs its path typed.
 refute_text work-issue/SKILL.md "resolves only by path"
+require_text _maintenance/work-issue/RATIONALE.md "| Keeping a saved plan that the lookup can't find | Rows 179 and 236."
+# Without the rename, a plan-mode draft whose filename holds N makes every copy ambiguous, and the user approves the same plan forever (row 236).
+require_text work-issue/SKILL.md "Under plan mode, next rename plan mode's own draft from \`<draft>.md\` to \`<draft>.v1.md\`"
+require_text work-issue/SKILL.md "so the rename never overwrites a file"
+require_text work-issue/SKILL.md "Under plan mode, rename the draft back to \`<draft>.md\` before the planner gets it."
+# Without these, the docs refuse a pair the script accepts, or hide that a header line overrules the number.
+require_text work-issue/SKILL.md "accepted when a number typed beside it is one its text cites"
+require_text work-issue/README.md "unless you type beside it a number its text cites"
 require_text _maintenance/work-issue/RATIONALE.md "| Saving a draft into the plan directory before Stop 1's approval | Row 179"
 # A file already at <owner>-<name>-<N>-<slug>.md is one the lookup didn't accept, so only this check keeps the copy from overwriting it (row 179).
 require_text work-issue/SKILL.md "Check whether that file exists before invoking either planner, and again immediately before that copy."
@@ -337,6 +345,11 @@ require_text _maintenance/work-issue/RATIONALE.md "| Writing a plan into the rep
 require_text _maintenance/work-issue/RATIONALE.md "| 236 | A plan answers for an issue only when"
 # Without this row, a filename hash comes back as the fix for colliding plan names.
 require_text _maintenance/work-issue/RATIONALE.md "| A hash in a plan's filename | Row 236."
+# Deliberately Not Built: a hash in a plan's filename (row 236). The repository
+# name already tells the plans apart. The first refute catches a suffix under any
+# placeholder name, and the second a hash placed anywhere else.
+refute_text work-issue/SKILL.md "<slug>-"
+refute_text work-issue/SKILL.md "<hash"
 # Deliberately Not Built: writing a plan into the repo tree (row 177). A plan
 # there lands in the PR diff. Route 2 names `docs/plans` on purpose, so the
 # refute reads the Plan block alone, and the require on its last bullet proves
@@ -422,6 +435,14 @@ for other in "Repo: other/repo" "Issue: other/repo#113" "see other/repo#4" "http
   fp_find
   fp_expect "other repo [$other]" 0 "unplanned" ""
 done
+# Where tickets live in another repository, #113 there isn't this one's #113, so
+# a Repo: line for this repository can't claim the plan.
+fp_reset
+fp_plan 113-a.md "Issue: other/tracker#113" "Repo: kendrick/skills"
+fp_find
+fp_expect "another tracker's issue" 0 "unplanned" ""
+fp_sort --targets "$fp_dir/113-a.md"
+fp_expect "another tracker's plan by path" 1 "" "another repository's plan: $fp_dir/113-a.md"
 # Naming both is weak, because either could be the plan's own; a header decides.
 fp_reset
 fp_plan 113-a.md "# Plan for #113" "kendrick/skills#142" "other/repo#4"
@@ -470,6 +491,16 @@ for name in 113-a.md 113-a.v2.md 113-a.pre-amend.md; do
 done
 fp_find
 fp_expect "superseded copies" 0 "planned $fp_dir/113-a.md"
+# Plan mode's own draft can match by filename, and then the copy saved after
+# Stop 1 never reads as planned until the draft takes a superseded name (row 236).
+fp_reset
+fp_plan work-issue-113-snoopy.md "# Plan for #113" "kendrick/skills"
+fp_plan kendrick-skills-113-a.md "Issue: kendrick/skills#113" "Repo: kendrick/skills"
+fp_find
+fp_expect "plan-mode draft beside its copy" 1 "" "ambiguous: $fp_dir/kendrick-skills-113-a.md"$'\n'"ambiguous: $fp_dir/work-issue-113-snoopy.md"
+mv "$fp_dir/work-issue-113-snoopy.md" "$fp_dir/work-issue-113-snoopy.v1.md"
+fp_find
+fp_expect "plan-mode draft renamed" 0 "planned $fp_dir/kendrick-skills-113-a.md"
 
 # The empty string turns the search off, even over the default directory; unset
 # falls back to it; a typo stops the run instead of planning the issue again.
@@ -513,6 +544,13 @@ fp_expect "number and another issue's plan" 1 "" "more than one piece of work: i
 more than one piece of work: issue 113 $fp_dir/header.md"
 fp_sort --targets "$fp_dir/foreign.md"
 fp_expect "another repo's plan" 1 "" "another repository's plan: $fp_dir/foreign.md"
+# A plan for this repository may link nothing but an upstream one, so the person's own
+# number settles it. A header line has already settled it the other way.
+fp_sort --single --targets 113 "$fp_dir/foreign.md"
+fp_expect "number beside a plan that links only another repo" 0 "issue 113 $fp_dir/foreign.md"
+fp_plan foreign-header.md "# #113" "Repo: other/repo"
+fp_sort --single --targets 113 "$fp_dir/foreign-header.md"
+fp_expect "number beside another repo's header" 1 "" "another repository's plan: $fp_dir/foreign-header.md"
 fp_sort --targets https://github.com/other/repo/issues/5
 fp_expect "another repo's issue" 1 "" "another repository: https://github.com/other/repo/issues/5"
 cp "$fp_dir/header.md" "$fp_dir/header-2.md"
