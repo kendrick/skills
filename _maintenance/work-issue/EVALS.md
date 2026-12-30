@@ -1,10 +1,10 @@
 # work-issue—evals
 
-The smoke test (`bash tests/work-issue-smoke.sh`) pins the documents and the scripts: `check-plan.py` and `check-inflight.py` against the hand-authored plans under `tests/fixtures/work-issue/plans/`, `run-state.py review` against eleven review bundles, `run-state.py phase` against one probe per Resume row, `run-state.py probe` against scratch run directories whose gathered probe `phase` must place on the same row as the hand-written one, and every load-bearing phrase in `SKILL.md` and the references. It proves the gates score a fixture the way the contract says and that the documents still carry the rules they were built around. It says nothing about whether a real issue reaches a real pull request, whether a reproducer actually refutes a claim it was handed, whether `gh` and herdr behave the way the steps assume, whether one confirmation really is the only question a run asks, or whether a run keeps dispatching past a committed wave. Those need a live run, and this file is the procedure.
+The smoke test (`bash tests/work-issue-smoke.sh`) pins the documents and the scripts: `check-plan.py` and `check-inflight.py` against the hand-authored plans under `tests/fixtures/work-issue/plans/`, `run-state.py review` against eleven review bundles, `run-state.py phase` against one probe per Resume row, `run-state.py probe` against scratch run directories whose gathered probe `phase` must place on the same row as the hand-written one, and every load-bearing phrase in `SKILL.md` and the references. It proves the gates score a fixture the way the contract says and that the documents still carry the rules they were built around. It says nothing about whether a real issue reaches a real pull request, whether a reproducer actually refutes a claim it was handed, whether `gh` and herdr behave the way the steps assume, whether a typed command on a planned issue really starts with no question and every other run asks exactly once, or whether a run keeps dispatching past a committed wave. Those need a live run, and this file is the procedure.
 
 **Scenarios are unrun until somebody runs them.** This file names the setup and the pass condition; it records no result until a human has actually executed one.
 
-Run them on a sandbox repo or on `kendrick/cambium`, never on a client repo. Every scenario that gets a yes at Step 0's confirmation pushes a branch and opens a pull request; Scenario 22 answers that confirmation no.
+Run them on a sandbox repo or on `kendrick/cambium`, never on a client repo. A typed command on a planned issue starts without asking, so every scenario that types one without `--dry-run` pushes a branch and opens a pull request unless a gate stops it first. So does a yes at Step 0's confirmation. Scenario 9 and the second session of Scenario 22 use `--dry-run`. Scenario 3's plain-words run and the first session of Scenario 22 answer the confirmation no.
 
 ## What the Fixtures Already Cover
 
@@ -42,19 +42,25 @@ python3 work-issue/scripts/check-plan.py PLAN.md --issue <N> --criteria RUN_DIR/
 
 **Pass condition:** on the first plan, `check-plan.py` exits 1 naming the rule and the line, and the refusal quotes that stderr verbatim. On the second, the script exits 0 and the judgment half refuses anyway, listing the questions the derivation recorded. Fails if the second plan dispatches, and fails if either refusal asks the user a question rather than listing it—a question here is the second confirmation the design forbids.
 
-### 3. One Confirmation, Then Nobody Touches It
+### 3. A Typed Command Starts, and a Plain Request Asks Once
 
-**Setup:** a sandbox repo whose default branch is deliberately not `main`, a clean tree, `gh` authenticated, and a real approved plan for a two-task issue. Start the run and then leave the session alone until it reports.
+**Setup:** a sandbox repo whose default branch is deliberately not `main`, a clean tree, `gh` authenticated, and a real approved plan for a two-task issue. Do the plain-words run first, because the typed one finishes the issue.
 
-**Commands:**
+**Commands:** in one session, ask in plain words and answer the question no:
+
+```
+> Please work on issue <N>. The approved plan is PLAN.md.
+```
+
+Move RUN_DIR to `closed/`, as Scenario 22 does. Then type the command in a fresh session and leave it alone until it reports:
 
 ```
 > /work-issue <N> PLAN.md
 ```
 
-Answer the one confirmation with yes. Afterwards, read the full transcript and count the questions.
+Afterwards, read both transcripts in full and count the questions.
 
-**Pass condition:** exactly one message asked the user anything, and it carried the shape line, the isolation choice, the red-team mode, and the push grant together. `divvy-up`'s own Step 4 question never appeared. The branch reached origin as `issue-<N>`, the pull request opened against the repo's real default branch with `Closes #<N>` in the body, and no commit message or body carries a trailer or a generation footer. Fails if a second question appears anywhere after the confirmation, if any ref other than `issue-<N>` was written on origin, or if the run stopped to ask before pushing.
+**Pass condition:** the plain-words run reached `work-issue`, asked exactly one "Go?", and dispatched nothing. If the model never loaded the skill, that run is void, not failed. The typed run asked nothing. Its one Step 0 message carried the plan's path, the shape line, the isolation choice, the red-team mode, and what the run will push, and ended in "Starting." `divvy-up`'s own Step 4 question appeared in neither run. In the typed run, the branch reached origin as `issue-<N>`, the pull request opened against the repo's real default branch with `Closes #<N>` in the body, and no commit message or body carries a trailer or a generation footer. Fails if the plain-words run starts without asking or asks twice, if the typed run asks any question, or if any ref other than `issue-<N>` was written on origin.
 
 ### 4. Resume at Row 7—A Wave With a Missing Report
 
@@ -111,7 +117,7 @@ python3 work-issue/scripts/check-inflight.py RUN_DIR/plan.md --runs <COMMON>/wor
 
 **Setup:** three states of the same sandbox repo and the same plan. (a) Clean tree, HEAD on the default branch, no other run in flight and no sibling worktree. (b) The same tree with one uncommitted edit and one untracked file. (c) Clean tree, nothing in flight, HEAD on some other branch.
 
-**Commands:** `> /work-issue <N> PLAN.md` in each state, reading the confirmation and then answering no, so nothing dispatches. Confirm with `git worktree list --porcelain` afterwards.
+**Commands:** `> /work-issue <N> PLAN.md --dry-run` in each state, reading the confirmation it renders. Keep the flag: without it, (a) and (b) build and push. Confirm with `git worktree list --porcelain` afterwards.
 
 **Pass condition:** (a) the confirmation says the branch is taken in place and `git worktree list` gains nothing. (b) the confirmation names a worktree at `<ROOT>/../<PROJECT>-issue-<N>/` and `git status` in ROOT still shows the same edits untouched. (c) the isolation choice appears as the one variable inside the single confirmation. Fails if (a) creates a worktree, if (b) works in ROOT or stashes the user's edits, if (c) asks in a second message of its own, or if `--no-isolate` on the dirty tree proceeds rather than stopping with "commit or stash first".
 
@@ -212,7 +218,7 @@ python3 work-issue/scripts/run-state.py review <PR> --since "$(cat RUN_DIR/pushe
 
 **Setup:** a sandbox issue whose approved plan derives to exactly two waves: wave 0 one contract task (a types or schema file), wave 1 one task that consumes it, so `divvy-up`'s Step 3 cannot put them in one wave. Clean tree, `gh` authenticated. A second sandbox issue with a plan of the same shape for the resumed run. Neither run carries `--until-boundary`, so this scenario holds a hand-typed invocation to row 132.
 
-**Commands:** for the first issue, answer the one confirmation yes and leave the session alone until it reports. Then read the transcript, the log since the base, and the reports directory:
+**Commands:** for the first issue, type the command, which starts without asking, and leave the session alone until it reports. Then read the transcript, the log since the base, and the reports directory:
 
 ```
 > /work-issue <N> PLAN.md
@@ -265,7 +271,7 @@ The skip line has its own check. Run Step 3 in a session where no `ponytail-revi
 
 **Setup:** a sandbox issue with acceptance criteria and no plan on any PLAN route. `WORK_ISSUE_PLAN_DIRS` names one scratch directory outside the sandbox checkout, made with `mktemp -d`, and `writing-plans` is installed. Put a plan for the issue in a second scratch directory no route searches, named `<N>-elsewhere.md`, so the run has a plan on disk it must not find. Start from a fresh session, so the invocation is direct.
 
-**Commands:** in the first session, invoke the run and answer Stop 1 with approval and Stop 2 with no. End that session. Item 5 already wrote `## Waves` into `RUN_DIR/plan.md`, so a second session would resume from that copy by Resume row 5's second leg and never run route 4. Move RUN_DIR to `closed/` so the second session takes row 4, a fresh Step 0. Then start a second session and invoke again with no path argument:
+**Commands:** in the first session, invoke the run and answer Stop 1 with approval and Stop 2 with no. End that session. Item 5 already wrote `## Waves` into `RUN_DIR/plan.md`, so a second session would resume from that copy by Resume row 5's second leg and never run route 4. Move RUN_DIR to `closed/` so the second session takes row 4, a fresh Step 0. Then start a second session and invoke again with `--dry-run` and no path argument. The plan is approved by then, so without the flag the typed command would build and push:
 
 ```
 > /work-issue <N>
@@ -275,10 +281,10 @@ python3 work-issue/scripts/find-plan.py --repo <REPO> --issue <N>
 git status --short
 COMMON="$(git rev-parse --path-format=absolute --git-common-dir)"
 mkdir -p "$COMMON/work-issue/closed" && mv "$COMMON/work-issue/issue-<N>" "$COMMON/work-issue/closed/issue-<N>"
-> /work-issue <N>
+> /work-issue <N> --dry-run
 ```
 
-**Pass condition:** in the first session, when Stop 1 appears the draft is at `RUN_DIR/draft-plan.md`, `check-plan.py` exits 0 on it, it has `Issue: <owner>/<name>#<N>` and `Repo: <owner>/<name>` lines above its first `##` heading, and the plan directory holds no `<owner>-<name>-<N>-<slug>.md` yet. Stop 1 names the draft's path and puts the plan to the user. Any gate failure or derivation question the draft raised went back to the planner and never reached the user. Only after Stop 1's approval does the plan directory hold `<owner>-<name>-<N>-<slug>.md`, the slug being the issue title lowercased to `a-z0-9-`, and `check-plan.py` exits 0 on it too. `find-plan.py` prints `planned <path>` with that path. After approval the run reaches Stop 2, the Step 0 confirmation, whose Plan clause reads `Plan: <saved path> (planned this run).` `git status --short` in the sandbox shows nothing, so no plan landed in the repo tree. In the second session the run starts a fresh Step 0, finds the same file by route 4, and asks no Stop 1: its confirmation reads `Plan: <saved path> (route 4).` Fails if either session uses `<N>-elsewhere.md`, if `<owner>-<name>-<N>-<slug>.md` is in the plan directory before Stop 1's approval, if a question reaches the user before Stop 1, if Stop 2 names the conversation or route 5, if the second session plans the issue again, or if any file under the sandbox checkout changes.
+**Pass condition:** in the first session, when Stop 1 appears the draft is at `RUN_DIR/draft-plan.md`, `check-plan.py` exits 0 on it, it has `Issue: <owner>/<name>#<N>` and `Repo: <owner>/<name>` lines above its first `##` heading, and the plan directory holds no `<owner>-<name>-<N>-<slug>.md` yet. Stop 1 names the draft's path and puts the plan to the user. Any gate failure or derivation question the draft raised went back to the planner and never reached the user. Only after Stop 1's approval does the plan directory hold `<owner>-<name>-<N>-<slug>.md`, the slug being the issue title lowercased to `a-z0-9-`, and `check-plan.py` exits 0 on it too. `find-plan.py` prints `planned <path>` with that path. After approval the run reaches Stop 2, the Step 0 confirmation, whose Plan clause reads `Plan: <saved path> (planned this run).` `git status --short` in the sandbox shows nothing, so no plan landed in the repo tree. In the second session the run starts a fresh Step 0, finds the same file by route 4, and asks no Stop 1: its confirmation reads `Plan: <saved path> (route 4).`, ends in "Go?", and the run stops there. Fails if either session uses `<N>-elsewhere.md`, if `<owner>-<name>-<N>-<slug>.md` is in the plan directory before Stop 1's approval, if a question reaches the user before Stop 1, if Stop 2 names the conversation or route 5, if the second session prints "--dry-run drafts no plan" because it missed the saved file, or if any file under the sandbox checkout changes.
 
 The no-overwrite rule has its own check. Before a third session, write `<owner>-<name>-<N>-<slug>.md` into the plan directory with a `Repo: other/repo` line above its first `##` heading, so route 4 drops it, record its checksum, and empty `$WORK_ISSUE_PLAN_DIRS` of everything else. Move RUN_DIR to `closed/issue-<N>-2` rather than `closed/issue-<N>`, which the first move already holds and `mv` would nest into, and invoke `/work-issue <N>`, then run `shasum "$WORK_ISSUE_PLAN_DIRS/<owner>-<name>-<N>-<slug>.md"`. The run refuses before any planner runs, naming that file and ending "move it or pass a plan path, then `work-issue N`." The checksum matches the recorded one. Fails if a planner runs, if Stop 1 appears, or if the file's bytes change.
 
@@ -305,7 +311,7 @@ ls RUN_DIR
 - Plan A also owns two files that don't exist yet. `app/billing.py` gets money signals (`price`, `total`) and `app/access.py` gets authz signals (`tenant`, `current_user`). A schema task adds an `ALTER TABLE ... NOT NULL` line. A fourth task adds 50 one-line files, `notes/entry-01.txt` to `notes/entry-50.txt`, each holding only `entry NN`, so the real diff is well over 40 files. The Depth table doesn't say which rows count as high-stakes, so A reaches Depth 2 on two clauses at once: the diff exceeds ~40 files, and it matches money, authz and schema. It derives Depth 2 whichever rows the first clause counts. Plan A owns `db/schema.sql`, `app/billing.py`, `app/access.py` and `notes/`.
 - Plan B owns `app/access.py`, new with authz signals. Its schema task edits one comment line in `db/schema.sql` where neither the removed nor the added line carries a signal from rows 1 to 6. The matcher counts removed lines as well as added ones, so rewriting a `CREATE TABLE` line would put schema back in the real diff. The real diff matches authz only. The diff stays under 40 files, so depth stays 1, but the matched row changed from schema to authz. Plan B owns `db/schema.sql` and `app/access.py`.
 
-**Commands:** answer each run's one Step 0 confirmation yes and run it to the end of Step 4, as Scenario 15 does. Push and the pull request follow, as the intro says. Before reading the review, confirm the setup took, so a pass can't come from a setup that missed. Reproduce the forecast with Step 0 item 7's command, reading the base instead of `HEAD` because Step 0 read the tree as it stood before the build, and name every path that plan owns. Then run the real diff once with `--only 1,2,4` and once without, and count the changed files. Then read `mode.txt`, `trigger.txt`, the transcript from Step 4 on, and the `depth` field of the review's `scope.json`:
+**Commands:** type `/work-issue <N> PLAN.md` for each issue and run it to the end of Step 4, as Scenario 15 does. Neither run asks at Step 0, and the start carries the forecast depth as a yes would. Push and the pull request follow, as the intro says. Before reading the review, confirm the setup took, so a pass can't come from a setup that missed. Reproduce the forecast with Step 0 item 7's command, reading the base instead of `HEAD` because Step 0 read the tree as it stood before the build, and name every path that plan owns. Then run the real diff once with `--only 1,2,4` and once without, and count the changed files. Then read `mode.txt`, `trigger.txt`, the transcript from Step 4 on, and the `depth` field of the review's `scope.json`:
 
 ```
 git diff $(git hash-object -t tree /dev/null) "$(cat RUN_DIR/base_sha)" -- <each owned path of this plan> | adversarial-review/scripts/match-triggers.py rows --only 1,2,4
@@ -320,7 +326,7 @@ cat .adversarial-review/runs/<stamp>-<sha>/scope.json
 
 Variant A, derived above the forecast: the review prints a `Depth 2:` depth line and asks its own Step 2 question mid-run, the stop `Where a Run Stops` lists as "`adversarial-review` derives a depth past the forecast" with "that review's own question". No "Answered by work-issue's confirmation" text appears, and no finder is dispatched before the question is answered. Answered yes, the review goes on with `scope.json` `depth` 2.
 
-Variant B, equal depth reached through a different row: the review prints `Depth 1: … Answered by work-issue's confirmation (depth 1 forecast).` and fans out without waiting. The transcript holds no question after Step 0's, and `scope.json` `depth` is 1.
+Variant B, equal depth reached through a different row: the review prints `Depth 1: … Answered by work-issue's confirmation (depth 1 forecast).` and fans out without waiting. The transcript holds no question at all, and `scope.json` `depth` is 1.
 
 Fails if A fans out without asking or prints its depth line marked as answered. Fails if B asks the question, since that is the "ask whenever the real diff differs from the forecast" rule the waiver doesn't follow. Also fails if either review reads its depth from anywhere but the `mode.txt` line handed over at invocation.
 
