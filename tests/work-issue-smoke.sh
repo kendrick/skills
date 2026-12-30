@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pin the work-issue skill's load-bearing behavior. The skill runs unattended
-# past one confirmation and holds a push grant, so the two rules that bound
+# past at most one confirmation and holds a push grant, so the two rules that bound
 # it—prove every mutation, never the default branch—have to survive every edit
 # to every document a dispatch is built from. Many of the assertions below are
 # refutes, because each mechanism this design cut is a reasonable-sounding idea
@@ -182,8 +182,8 @@ done
 
 # Frontmatter. Model-invocation is deliberate and load-bearing: a skill that
 # runs a wave of issues reaches one lane through this one, and a user-invoked
-# skill is one no sibling can call at all. The misfire guard the flag used to
-# carry now sits at Step 0's confirmation, which is pinned below.
+# skill is one no sibling can call at all. For every run the model starts, the
+# misfire guard is Step 0's confirmation, which is pinned below.
 require_text work-issue/SKILL.md "name: work-issue"
 # The flag coming back would not read as a bug. A sibling's Skill call
 # would be refused outright, because a stripped description is stripped
@@ -559,6 +559,93 @@ fp_expect "two plans for one issue" 1 "" "two plans for #113: $fp_dir/header.md 
 fp_sort --targets "$fp_dir/missing.md"
 fp_expect "missing plan" 3 "" "unreadable: $fp_dir/missing.md"
 
+# --- start-or-ask.py, run for real. A wrong "start" builds, pushes and opens a
+# pull request nobody approved, so each case changes one input from the one
+# invocation that starts. ---
+sa="$tmp/start-or-ask"
+mkdir -p "$sa"
+printf '# Plan\n\nIssue: you/app#42\n\n## Task 1\n\nBuild it.\n' >"$sa/plan.md"
+# divvy-up appends its table to the copy, so the copy never equals the source.
+{ cat "$sa/plan.md"; printf '\n## Waves\n\n| Wave |\n'; } >"$sa/copy.md"
+printf '# Plan\n\nIssue: you/app#42\n\n## Task 1\n\nBuild it differently.\n' >"$sa/edited.md"
+printf '# Plan\n\nIssue: you/app#42\n' >"$sa/tail-deleted.md"
+# Below the first `##` the line is an example of the format, not a header.
+printf '# Plan for #42\n\n## Task 1\n\nIssue: you/app#42\n' >"$sa/no-header.md"
+
+sa_expect() {
+  local name="$1" want_status="$2" want="$3" status=0 out
+  shift 3
+  out="$(work-issue/scripts/start-or-ask.py "$@" 2>"$sa/err")" || status=$?
+  [[ "$status" == "$want_status" && "$out" == "$want" ]] || {
+    echo "start-or-ask $name: exit $status, printed: $out" >&2
+    echo "  wanted exit $want_status: $want" >&2
+    cat "$sa/err" >&2
+    exit 1
+  }
+}
+sa_files=(--plan-file "$sa/plan.md" --copy "$sa/copy.md")
+# Without the way out, a no only brings the same question back on the next run.
+sa_way_out="(to build the edit, say no, move $sa into closed/ beside it, and type the command again)"
+
+sa_expect "typed, planned, settled" 0 "start" \
+  --started-by user --plan planned --isolation settled "${sa_files[@]}"
+# Plan mode's own draft sits where route 4 looks, and nobody has approved it.
+sa_expect "found by its filename alone" 0 "ask: $sa/no-header.md has no plain \`Issue: owner/name#N\` line, so it may be a draft nobody approved" \
+  --started-by user --plan planned --isolation settled --plan-file "$sa/no-header.md" --copy "$sa/no-header.md"
+# find-plan.py accepts a bold label, so the reason can't say the line is missing.
+printf '# Plan\n\n**Issue:** you/app#42\n' >"$sa/bold-header.md"
+sa_expect "bold header" 0 "ask: $sa/bold-header.md has no plain \`Issue: owner/name#N\` line, so it may be a draft nobody approved" \
+  --started-by user --plan planned --isolation settled --plan-file "$sa/bold-header.md" --copy "$sa/bold-header.md"
+# A path the user passed, docs/plans/, or a link in the issue is somebody's choice.
+sa_expect "given, with no header" 0 "start" \
+  --started-by user --plan given --isolation settled --plan-file "$sa/no-header.md" --copy "$sa/no-header.md"
+sa_expect "given, then edited" 0 "ask: $sa/edited.md changed after the run copied it to $sa/copy.md, and a yes builds the copy $sa_way_out" \
+  --started-by user --plan given --isolation settled --plan-file "$sa/edited.md" --copy "$sa/copy.md"
+sa_expect "the model started it" 0 "ask: the user did not type the command" \
+  --started-by model --plan planned --isolation settled "${sa_files[@]}"
+sa_expect "weak match" 0 "ask: the plan is a weak match, so check that it is this repository's" \
+  --started-by user --plan weak --isolation settled
+sa_expect "conversation plan" 0 "ask: the plan is only in the conversation" \
+  --started-by user --plan conversation --isolation settled
+sa_expect "isolation open" 0 "ask: the isolation choice is open" \
+  --started-by user --plan planned --isolation ask "${sa_files[@]}"
+# Stop 1 and Stop 2 both stay for a drafted plan until #548 merges them.
+sa_expect "drafted this run" 0 "ask: this run drafted the plan" \
+  --started-by user --plan drafted --isolation settled
+# A dry run leaves a copy behind, and an edit after it would never be built.
+sa_expect "plan edited after the copy" 0 "ask: $sa/edited.md changed after the run copied it to $sa/copy.md, and a yes builds the copy $sa_way_out" \
+  --started-by user --plan planned --isolation settled --plan-file "$sa/edited.md" --copy "$sa/copy.md"
+# The shortened plan still opens the copy, and the copy still holds the deleted task.
+sa_expect "tail deleted after the copy" 0 "ask: $sa/tail-deleted.md changed after the run copied it to $sa/copy.md, and a yes builds the copy $sa_way_out" \
+  --started-by user --plan planned --isolation settled --plan-file "$sa/tail-deleted.md" --copy "$sa/copy.md"
+# The table alone may follow the plan's text, so a section past it is plan text too.
+{ cat "$sa/copy.md"; printf '\n## Task 2\n\nBuild more.\n'; } >"$sa/late-copy.md"
+sa_expect "a section after the Waves table" 0 "ask: $sa/plan.md changed after the run copied it to $sa/late-copy.md, and a yes builds the copy $sa_way_out" \
+  --started-by user --plan planned --isolation settled --plan-file "$sa/plan.md" --copy "$sa/late-copy.md"
+# drive.py halts on a dry run that never reaches "Go?", so this outranks a start.
+sa_expect "dry run" 0 "ask: --dry-run shows the question and starts nothing" \
+  --started-by user --plan planned --isolation settled "${sa_files[@]}" --dry-run
+sa_expect "dry run under a grant" 0 "ask: --dry-run shows the question and starts nothing" \
+  --started-by grant --plan planned --isolation settled "${sa_files[@]}" --dry-run
+# drive.py turns the yes to this message into a grant, and a grant never asks, so
+# the edit has to be named here or nowhere.
+for by in user grant; do
+  sa_expect "dry run on an edited plan, started by $by" 0 \
+    "ask: --dry-run shows the question and starts nothing; $sa/edited.md changed after the run copied it to $sa/copy.md, and a yes builds the copy $sa_way_out" \
+    --started-by "$by" --plan planned --isolation settled --plan-file "$sa/edited.md" --copy "$sa/copy.md" --dry-run
+done
+# A work-wave lane and a drive.py launch have nobody left to answer.
+sa_expect "granted" 0 "start" --started-by grant --plan weak --isolation ask
+sa_expect "every reason at once" 0 \
+  "ask: the user did not type the command; the plan is a weak match, so check that it is this repository's; the isolation choice is open" \
+  --started-by model --plan weak --isolation ask
+
+sa_expect "planned with no files" 3 "" --started-by user --plan planned --isolation settled
+sa_expect "given with no files" 3 "" --started-by user --plan given --isolation settled
+sa_expect "missing copy" 3 "" --started-by user --plan planned --isolation settled \
+  --plan-file "$sa/plan.md" --copy "$sa/none.md"
+sa_expect "unknown plan state" 3 "" --started-by user --plan unplanned --isolation settled
+
 # --- Every step heading. The resume table, the references, and the README all
 # point at steps by number, so a step folded into its neighbor leaves every one
 # of those cross-references aimed at nothing. ---
@@ -762,11 +849,24 @@ require_text work-issue/references/redteam.md "Put the line last, after the fixe
 # Step 4 tests mode.txt before it carries the yes. Resume rows 10 and 11 jump
 # straight to Step 4, and a resumed session never saw the confirmation, so the
 # file is the only record of what the user agreed to (row 94).
-require_text work-issue/SKILL.md "Once the user answers yes, write the red-team mode line this message carried to \`RUN_DIR/redteam/mode.txt\`"
-# A row-5 resume re-asks the confirmation, and a stale mode.txt from the first
-# yes would otherwise carry a mode the latest confirmation never showed.
+require_text work-issue/SKILL.md "Once the user answers yes, or the script printed \`start\`, write the red-team mode line this message carried to \`RUN_DIR/redteam/mode.txt\`"
+# A row-5 resume asks or starts again, and a stale mode.txt from the first yes
+# would otherwise carry a mode the latest message never showed.
 require_text work-issue/SKILL.md "to \`RUN_DIR/redteam/mode.txt\`, replacing any earlier copy"
-require_text work-issue/references/resume.md "The yes to the re-asked confirmation rewrites \`redteam/mode.txt\`"
+require_text work-issue/references/resume.md "The yes or the start that follows rewrites \`redteam/mode.txt\`"
+
+# Without the call, Step 0 has no rule for when a run may start unasked.
+require_text work-issue/SKILL.md "work-issue/scripts/start-or-ask.py --started-by"
+# A looser meaning of "typed" lets a request the model routed here start a build.
+require_text work-issue/SKILL.md "the user's own message is the skill command"
+# The misfire guard that keeps the skill safe to leave model-invocable.
+require_text work-issue/SKILL.md "A run the model started without a caller's answered confirmation always stops there"
+# Without this, the script prints `start` and the message still waits on "Go?".
+require_text work-issue/SKILL.md "On \`start\`, end the message with \"Starting.\""
+# A sentence saying every run waits would contradict a `start`.
+refute_text work-issue/SKILL.md "it stops the run before anything is dispatched, and the half of its grant"
+# Row 238 records why a planned issue may skip the question.
+require_text _maintenance/work-issue/RATIONALE.md "| 238 | A planned issue starts without \"Go?\""
 
 # Step 4 reaches `adversarial-review` by invoking it. Reading its SKILL.md and
 # running the steps inline goes around the host's invocation gate and forks
@@ -1128,8 +1228,8 @@ awk -v h="$stops_header" '
   on { exit }
 ' work-issue/SKILL.md > "$tmp/stops.txt"
 stops_rows="$(wc -l < "$tmp/stops.txt" | tr -d ' ')"
-[[ "$stops_rows" -eq 41 ]] || {
-  echo "Where a Run Stops lists $stops_rows stops, expected 41" >&2
+[[ "$stops_rows" -eq 42 ]] || {
+  echo "Where a Run Stops lists $stops_rows stops, expected 42" >&2
   exit 1
 }
 while IFS= read -r row; do
@@ -6284,9 +6384,9 @@ grep -Fq -- "VERDICTS_FILE" <<<"$prompt_block" && {
 require_text _maintenance/work-issue/RATIONALE.md "\`WORK_ISSUE_REPRODUCER\` is opt-in, and every fallback reaches the subagent"
 require_text _maintenance/work-issue/RATIONALE.md "\`merge-verdicts.py\` builds \`round-<k>.json\`"
 require_text _maintenance/work-issue/RATIONALE.md "**The executor preference isn't recorded in RUN_DIR.**"
-# The README names merge-verdicts.py and counts it among the eight scripts.
+# The README names merge-verdicts.py and counts it among the ten scripts.
 require_text work-issue/README.md "merge-verdicts.py"
-require_text work-issue/README.md "Python 3 for the eight bundled scripts"
+require_text work-issue/README.md "Python 3 for the ten bundled scripts"
 # Cut: routing other dispatches through WORK_ISSUE_REPRODUCER; the issue's Non-Goals keep it to the reproducer.
 refute_text work-issue/references/worker-prompt.md "WORK_ISSUE_REPRODUCER"
 refute_text adversarial-review/SKILL.md "WORK_ISSUE_REPRODUCER"
