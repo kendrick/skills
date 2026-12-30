@@ -588,12 +588,16 @@ sa_files=(--plan-file "$sa/plan.md" --copy "$sa/copy.md")
 sa_expect "typed, planned, settled" 0 "start" \
   --started-by user --plan planned --isolation settled "${sa_files[@]}"
 # Plan mode's own draft sits where route 4 looks, and nobody has approved it.
-sa_expect "found by its filename alone" 0 "ask: $sa/no-header.md has no \`Issue:\` line, so it may be a draft nobody approved" \
+sa_expect "found by its filename alone" 0 "ask: $sa/no-header.md has no plain \`Issue: owner/name#N\` line, so it may be a draft nobody approved" \
   --started-by user --plan planned --isolation settled --plan-file "$sa/no-header.md" --copy "$sa/no-header.md"
+# find-plan.py accepts a bold label, so the reason can't say the line is missing.
+printf '# Plan\n\n**Issue:** you/app#42\n' >"$sa/bold-header.md"
+sa_expect "bold header" 0 "ask: $sa/bold-header.md has no plain \`Issue: owner/name#N\` line, so it may be a draft nobody approved" \
+  --started-by user --plan planned --isolation settled --plan-file "$sa/bold-header.md" --copy "$sa/bold-header.md"
 # A path the user passed, docs/plans/, or a link in the issue is somebody's choice.
 sa_expect "given, with no header" 0 "start" \
   --started-by user --plan given --isolation settled --plan-file "$sa/no-header.md" --copy "$sa/no-header.md"
-sa_expect "given, then edited" 0 "ask: $sa/edited.md changed after the run copied it to $sa/copy.md" \
+sa_expect "given, then edited" 0 "ask: $sa/edited.md changed after the run copied it to $sa/copy.md, and a yes builds the copy" \
   --started-by user --plan given --isolation settled --plan-file "$sa/edited.md" --copy "$sa/copy.md"
 sa_expect "the model started it" 0 "ask: the user did not type the command" \
   --started-by model --plan planned --isolation settled "${sa_files[@]}"
@@ -607,16 +611,23 @@ sa_expect "isolation open" 0 "ask: the isolation choice is open" \
 sa_expect "drafted this run" 0 "ask: this run drafted the plan" \
   --started-by user --plan drafted --isolation settled
 # A dry run leaves a copy behind, and an edit after it would never be built.
-sa_expect "plan edited after the copy" 0 "ask: $sa/edited.md changed after the run copied it to $sa/copy.md" \
+sa_expect "plan edited after the copy" 0 "ask: $sa/edited.md changed after the run copied it to $sa/copy.md, and a yes builds the copy" \
   --started-by user --plan planned --isolation settled --plan-file "$sa/edited.md" --copy "$sa/copy.md"
 # The shortened plan still opens the copy, and the copy still holds the deleted task.
-sa_expect "tail deleted after the copy" 0 "ask: $sa/tail-deleted.md changed after the run copied it to $sa/copy.md" \
+sa_expect "tail deleted after the copy" 0 "ask: $sa/tail-deleted.md changed after the run copied it to $sa/copy.md, and a yes builds the copy" \
   --started-by user --plan planned --isolation settled --plan-file "$sa/tail-deleted.md" --copy "$sa/copy.md"
 # drive.py halts on a dry run that never reaches "Go?", so this outranks a start.
 sa_expect "dry run" 0 "ask: --dry-run shows the question and starts nothing" \
   --started-by user --plan planned --isolation settled "${sa_files[@]}" --dry-run
 sa_expect "dry run under a grant" 0 "ask: --dry-run shows the question and starts nothing" \
   --started-by grant --plan planned --isolation settled "${sa_files[@]}" --dry-run
+# drive.py turns the yes to this message into a grant, and a grant never asks, so
+# the edit has to be named here or nowhere.
+for by in user grant; do
+  sa_expect "dry run on an edited plan, started by $by" 0 \
+    "ask: --dry-run shows the question and starts nothing; $sa/edited.md changed after the run copied it to $sa/copy.md, and a yes builds the copy" \
+    --started-by "$by" --plan planned --isolation settled --plan-file "$sa/edited.md" --copy "$sa/copy.md" --dry-run
+done
 # A work-wave lane and a drive.py launch have nobody left to answer.
 sa_expect "granted" 0 "start" --started-by grant --plan weak --isolation ask
 sa_expect "every reason at once" 0 \
@@ -843,7 +854,7 @@ require_text work-issue/SKILL.md "work-issue/scripts/start-or-ask.py --started-b
 # A looser meaning of "typed" lets a request the model routed here start a build.
 require_text work-issue/SKILL.md "the user's own message is the skill command"
 # The misfire guard that keeps the skill safe to leave model-invocable.
-require_text work-issue/SKILL.md "A run the model started always stops there"
+require_text work-issue/SKILL.md "A run the model started without a caller's answered confirmation always stops there"
 # Without this, the script prints `start` and the message still waits on "Go?".
 require_text work-issue/SKILL.md "On \`start\`, end the message with \"Starting.\""
 # A sentence saying every run waits would contradict a `start`.
@@ -6367,9 +6378,9 @@ grep -Fq -- "VERDICTS_FILE" <<<"$prompt_block" && {
 require_text _maintenance/work-issue/RATIONALE.md "\`WORK_ISSUE_REPRODUCER\` is opt-in, and every fallback reaches the subagent"
 require_text _maintenance/work-issue/RATIONALE.md "\`merge-verdicts.py\` builds \`round-<k>.json\`"
 require_text _maintenance/work-issue/RATIONALE.md "**The executor preference isn't recorded in RUN_DIR.**"
-# The README names merge-verdicts.py and counts it among the eight scripts.
+# The README names merge-verdicts.py and counts it among the ten scripts.
 require_text work-issue/README.md "merge-verdicts.py"
-require_text work-issue/README.md "Python 3 for the eight bundled scripts"
+require_text work-issue/README.md "Python 3 for the ten bundled scripts"
 # Cut: routing other dispatches through WORK_ISSUE_REPRODUCER; the issue's Non-Goals keep it to the reproducer.
 refute_text work-issue/references/worker-prompt.md "WORK_ISSUE_REPRODUCER"
 refute_text adversarial-review/SKILL.md "WORK_ISSUE_REPRODUCER"

@@ -13,8 +13,10 @@
               planned and weak: find-plan.py's words, from route 4.
               drafted: the Plan block wrote it in this run.
               conversation: route 5.
---plan-file   the path PLAN resolved to, and --copy the file the run builds
-              from. Required with `--plan given` and `--plan planned`.
+--plan-file   the original file PLAN resolved to, and --copy the file the run
+              builds from. Required with `--plan given` and `--plan planned`.
+--dry-run     always asks, and lists the other reasons that hold, even under a
+              grant.
 
 Prints one line, `start` or `ask: <reason>[; <reason>...]`.
 
@@ -69,7 +71,9 @@ def main():
     if args.dry_run:
         # Ahead of the grant: drive.py halts on a dry run with no "Go?".
         reasons.append("--dry-run shows the question and starts nothing")
-    elif args.started_by != "grant":
+    # drive.py shows the dry run's message and passes the yes on as a grant, so a
+    # reason left out here never reaches the user.
+    if args.dry_run or args.started_by != "grant":
         if args.started_by == "model":
             reasons.append("the user did not type the command")
         if args.plan in PLAN_REASONS:
@@ -79,14 +83,14 @@ def main():
             # Plan mode saves its draft into a directory route 4 searches, before
             # anybody approves it, and work-issue leaves the header out of a draft.
             if args.plan == "planned" and not ISSUE_LINE.search(re.split(rb"(?m)^##\s", text)[0]):
-                reasons.append(f"{args.plan_file} has no `Issue:` line, so it may be a draft nobody approved")
+                reasons.append(f"{args.plan_file} has no plain `Issue: owner/name#N` line, so it may be a draft nobody approved")
             # divvy-up appends a `## Waves` table to the copy, so an unedited plan
             # is the copy's opening with only that table, or nothing, after it.
             # A plan edited or cut short after a dry run is not, and starting
             # would build the old text.
             body, copy = text.rstrip(), read(args.copy)
             if not (copy.startswith(body) and re.match(rb"\s*(?:## Waves\s|\Z)", copy[len(body):])):
-                reasons.append(f"{args.plan_file} changed after the run copied it to {args.copy}")
+                reasons.append(f"{args.plan_file} changed after the run copied it to {args.copy}, and a yes builds the copy")
         if args.isolation == "ask":
             reasons.append("the isolation choice is open")
     print(f"ask: {'; '.join(reasons)}" if reasons else "start")

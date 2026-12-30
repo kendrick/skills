@@ -17,7 +17,7 @@ Two rules hold across every step below.
 - **Prove the mutation, then read the result.** Every edit is proved before anything reads a result that depends on it: after writing, show the changed bytes (`git diff -- <path>` non-empty, or a grep for the inserted text with its line number), and only then run the command whose outcome depends on the edit. The session this skill came out of lost five separate edits this way — BSD `sed` refusing a `0,/re/` address, a regex that missed the real symbol, a `perl` guard that matched nothing — and every one of them produced a passing suite, because the suite ran against a file nothing had changed.
 - **Never the default branch.** Every push names its refspec in full — `git push origin <BRANCH>:refs/heads/<BRANCH>` — after checking that BRANCH is not DEFAULT, so what leaves this machine is the run's own branch and never the default branch. `--force-with-lease=<BRANCH>` only, and only after the Step 5 rebase. An adopted run never rebases and never force-pushes. `gh pr create` always carries `--base <DEFAULT> --head <BRANCH>`. The Step 0 grant, which is the typed command itself where the run starts without asking, covers this issue's branch and nothing else, and Adopt's grant covers the adopted pull request's head branch and nothing else. A human merges the pull request at the end; this skill stops one step short of that.
 
-This skill is model-invocable because a skill that runs a wave of issues reaches one lane through it, and a skill no sibling can call is one no sibling can compose with. Typing its name still works—a description adds agent discovery without taking the human's away. Step 0's confirmation is what stands between a misfire and a branch nobody asked for. A run the model started always stops there, before anything is dispatched. A planned issue whose command the user typed starts without that question, because typing it was the answer, unless `start-or-ask.py` finds another reason to ask.
+This skill is model-invocable because a skill that runs a wave of issues reaches one lane through it, and a skill no sibling can call is one no sibling can compose with. Typing its name still works—a description adds agent discovery without taking the human's away. Step 0's confirmation is what stands between a misfire and a branch nobody asked for. A run the model started without a caller's answered confirmation always stops there, before anything is dispatched. A planned issue whose command the user typed starts without that question, because typing it was the answer, unless `start-or-ask.py` finds another reason to ask.
 
 Where a step names a shell command, treat it as the intent and use your native shell or file tools.
 
@@ -160,12 +160,12 @@ It prints `build: <m>m review: <m>m ratio: <r> over: yes|no`, build being Steps 
    ```
 
    - `--started-by`: `user` where the user's own message is the skill command, such as `/work-issue 42`. `grant` where a caller's brief carries an answered confirmation, as a `work-wave` lane brief or `drive.py`'s does. `model` for every other run, including one the user asked for in their own words.
-   - `--plan`: `given` for routes 1 to 3; the word `find-plan.py` printed for route 4; `weak` for a weak match the user named at Stop 1, so Stop 2 still asks; `drafted` where the Plan block wrote the plan in this invocation; `conversation` for route 5, or where a resumed run's PLAN hits no route this time.
+   - `--plan`: `given` for routes 1 to 3, except a weak match the user named at Stop 1, which is `weak` so that Stop 2 still asks; the word `find-plan.py` printed for route 4; `drafted` where the Plan block wrote the plan in this invocation; `conversation` for route 5, or where a resumed run's PLAN hits no route this time.
    - `--isolation`: `ask` where item 4 resolved to *ask*, else `settled`.
-   - `--plan-file`: the path PLAN resolved to. Leave it out under `conversation`, which has no path.
+   - `--plan-file`: the original file PLAN resolved to, never the RUN_DIR copy: a copy compared with itself always matches, which hides an edited plan. Leave it out under `conversation`, which has no path.
    - Add `--dry-run` where the invocation carries it.
 
-   On `ask: <reasons>`, end the message with those reasons and "Go?", and wait. On `start`, end the message with "Starting." in place of "Go?", put "This run will" in place of "On yes", and continue without waiting, so the example would end:
+   On `ask: <reasons>`, end the message with those reasons and "Go?", then stop under `--dry-run` and otherwise wait. On `start`, end the message with "Starting." in place of "Go?", put "This run will" in place of "On yes", and continue without waiting, so the example would end:
 
    ```
    This run will: execute, commit each passing wave, push `issue-42` to origin, open a PR against `main`, and push repair commits, without asking again. Never `main`. Starting.
