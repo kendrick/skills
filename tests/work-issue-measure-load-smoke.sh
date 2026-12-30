@@ -119,6 +119,32 @@ rc=0; python3 "$script" --skill-dir "$tmp/untagged" >/dev/null 2>"$tmp/err" || r
 [[ $rc == 1 ]] || fail "case 8: untagged reference exited $rc, expected 1"
 grep -qF 'references/extra.md: untagged' "$tmp/err" || fail "case 8: stderr lacks 'references/extra.md: untagged'"
 
+# 8c. a reference no run reads: a unit with its size, counted toward no phase
+build "$tmp/unread" "${all[@]}"
+bytes_of 900 > "$tmp/unread/references/rules.md"
+printf -- '- [references/rules.md](references/rules.md) — not read during a run\n' > "$p/unread-bullet"
+cat "$p/unread-bullet" >> "$tmp/unread/SKILL.md"
+rc=0; python3 "$script" --skill-dir "$tmp/unread" >"$tmp/unread.out" 2>"$tmp/err" || rc=$?
+[[ $rc == 0 ]] || fail "case 8c: a 'not read during a run' reference exited $rc, expected 0: $(cat "$tmp/err")"
+grep -qxF "| references/rules.md | not read during a run | 900 |" "$tmp/unread.out" || fail "case 8c: rules.md row not 'not read during a run' at 900"
+# Only the bullet's own bytes may move a total; the 900-byte file moves none.
+n=$(sz "$p/unread-bullet")
+grep -qxF "| always-loaded total | always | $(( always + 4000 + n )) |" "$tmp/unread.out" || fail "case 8c: always-loaded total counted the unread reference"
+for k in 0 1 2 3 4 5 6 7 8; do
+  today=$(( skill + 4000 + ${extra[$k]} + n ))
+  only=$(( always + $(sz "$p/step$k") + 4000 + ${extra[$k]} + n ))
+  pct=$(awk -v t="$today" -v o="$only" 'BEGIN{printf "%.1f", 100*(t-o)/t}')
+  grep -qxF "| $k | $today | $only | $pct% |" "$tmp/unread.out" || fail "case 8c: phase $k row expected '| $k | $today | $only | $pct% |'"
+done
+
+# 8d. a bullet with neither phrase is still untagged
+build "$tmp/nophrase" "${all[@]}"
+echo extra > "$tmp/nophrase/references/rules.md"
+printf -- '- [references/rules.md](references/rules.md) — read it to change a rule\n' >> "$tmp/nophrase/SKILL.md"
+rc=0; python3 "$script" --skill-dir "$tmp/nophrase" >/dev/null 2>"$tmp/err" || rc=$?
+[[ $rc == 1 ]] || fail "case 8d: a bullet with neither phrase exited $rc, expected 1"
+grep -qF 'references/rules.md: untagged' "$tmp/err" || fail "case 8d: stderr lacks 'references/rules.md: untagged'"
+
 # 8b. no Further Reading section: one stderr line, never a traceback
 build "$tmp/nofr" fm pre step0 adopt step1 step2 step3 step4 step5 step6 step7 step8 stops resume
 rc=0; python3 "$script" --skill-dir "$tmp/nofr" >/dev/null 2>"$tmp/err" || rc=$?
