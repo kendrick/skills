@@ -1,6 +1,6 @@
 # eli5
 
-A skill that makes the agent say that again, plainly.
+A skill that makes the agent say that again, or sum up a file, plainly.
 
 ## Why This Exists
 
@@ -12,7 +12,9 @@ It's a mashup of two upstream one-liners. [`bro`](https://github.com/cursor/plug
 
 Bare `/eli5` re-pitches the whole last response, including what the tool activity concluded, not just the closing prose. `/eli5 <text>` re-pitches just that part, in the context of the response it came from.
 
-The restatement follows a distilled ASD-STE100: materially shorter than the original, one idea per sentence, imperative mood for anything you should do, one meaning per word, active voice. The rules are the means and plain human talk is the goal, so when a rule would make a sentence sound robotic, the human register wins. And the re-pitch invents nothing. It can offer a concrete example, but only one that illustrates a claim the original already made.
+`/eli5 <path>` summarizes that file and returns only the summary, so a calling skill can paste it into its own message. The argument counts as a file only when the whole argument is the path of an existing file, so `/eli5 the part about README.md` still re-pitches part of the last response. An argument that looks like a path (no spaces, and it contains `/` or ends in `.md`) but names no file gets `eli5: no file at <path>`.
+
+A restatement or a file summary follows a distilled ASD-STE100: materially shorter than the original, one idea per sentence, imperative mood for anything you should do, one meaning per word, active voice. The rules are the means and plain human talk is the goal, so when a rule would make a sentence sound robotic, the human register wins. And neither one invents anything. It can offer a concrete example, but only one that illustrates a claim the original message or file already made.
 
 ## Install
 
@@ -32,9 +34,10 @@ cp -R skills/eli5 ~/.claude/skills/eli5
 ```
 > /eli5
 > /eli5 the part about cache invalidation
+> /eli5 docs/plan.md
 ```
 
-It fires only when you type it—the agent can't invoke it on its own—because you're the judge of what didn't land.
+You or another skill can call it. The agent shouldn't use it on its own messages unasked, because you're the judge of what didn't land.
 
 If your fingers still type the old name, alias it: `ln -s eli5 ~/.claude/skills/huh`.
 
