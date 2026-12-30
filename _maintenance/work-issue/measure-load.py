@@ -31,6 +31,7 @@ from pathlib import Path
 
 PHASES = range(9)
 READ_AT = re.compile(r"read at Steps? (\d+(?:(?:,| and|, and) \d+)*)")
+NOT_READ = "not read during a run"
 STEP = re.compile(r"^## Step (\d+)\b")
 ADOPT = re.compile(r"^## Adopt\b")
 FENCE = re.compile(r"^\s*(```|~~~)")
@@ -79,7 +80,7 @@ def split_units(text):
 
 
 def reference_tags(skill_text, ref_names):
-    """name -> sorted step numbers, or [] for always. Fails on untagged or missing.
+    """name -> sorted step numbers, [] for always, None for never. Fails on untagged or missing.
 
     Callers pass the Further Reading text only: other sections mention
     references in prose (even another skill's), and those aren't files here.
@@ -91,6 +92,8 @@ def reference_tags(skill_text, ref_names):
             m = READ_AT.search(line)
             if m:
                 tagged[name] = sorted({int(n) for n in re.findall(r"\d+", m.group(1))})
+            elif NOT_READ in line:
+                tagged.setdefault(name, None)
     bad = [f"measure-load: references/{n}: missing" for n in sorted(named - set(ref_names))]
     bad += [f"measure-load: references/{n}: untagged" for n in sorted(set(ref_names) - set(tagged))]
     if bad:
@@ -149,6 +152,8 @@ def run(skill_dir, mode, model):
 
     def label(n):
         s = tags[n]
+        if s is None:
+            return NOT_READ
         return "always" if not s else ("Step " if len(s) == 1 else "Steps ") + ", ".join(map(str, s))
 
     col = "Bytes" if mode == "bytes" else "Tokens"
@@ -161,14 +166,14 @@ def run(skill_dir, mode, model):
             always_total += n
     for n in sorted(refs):
         out.append(f"| references/{n} | {label(n)} | {ref_sizes[n]} |")
-        if not tags[n]:
+        if tags[n] == []:
             always_total += ref_sizes[n]
     out += [f"| always-loaded total | always | {always_total} |", "",
             "| Phase | Today | Only its step | Not needed |", "|---|---|---|---|"]
     resume = ref_sizes["resume.md"]
     saves = []
     for k in PHASES:
-        step_refs = sum(ref_sizes[n] for n in refs if k in tags[n])
+        step_refs = sum(ref_sizes[n] for n in refs if k in (tags[n] or []))
         today = sum(sizes) + resume + step_refs
         only = sum(n for (_, t, _), n in zip(units, sizes) if t in ("always", f"Step {k}")) + resume + step_refs
         saves.append(today - only)
