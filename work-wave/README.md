@@ -31,7 +31,7 @@ Next comes one message. It names the lanes and their worktrees, each lane's plan
 - A lane's `work-issue` run already started, and its plan was edited after that run copied it.
 - You passed `--dry-run`, which shows the message and stops there.
 
-If you edit a plan after the wave read it, and that lane hasn't started, the wave deletes its own notes and begins again, because its footprints and couplings describe the old text. That happens when you dry-run, fix a plan, and type the command again.
+If a lane would now build a different plan from the one the wave read, the wave deletes its own notes and begins again, because its footprints and couplings describe the old text. That happens when you dry-run, fix a plan, and type the command again. It also happens when you run `work-issue` on that issue before typing the wave command again, because the run copies the fixed plan. The wave checks for this before it asks you about any coupling, and again before the message.
 
 Once the wave starts, it runs the merge test once with no branches: a detached worktree on `origin/<default>`, the install, the suite, and the removal. That baseline proves the mechanism works and records what green looks like, so a red merge later lands on a lane and not on the tree the wave inherited.
 

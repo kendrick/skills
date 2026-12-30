@@ -1785,7 +1785,7 @@
         "baseline.txt",
         "reports/"
       ],
-      "cite": "SKILL.md Step 3 Done when: every ask row is settled and the user answered yes, or the run stopped at a collision, a no, or a dry-run; Resume row 5 runs Step 3, the confirmation again, then Step 4, whose Done when is merge-test/0.md and baseline.txt on disk and every unheld lane's report saved verbatim",
+      "cite": "SKILL.md Step 3 Done when: every ask row is settled and the message either was answered yes or followed a start from start-or-ask.py, or a restart deleted WAVE_DIR and sent the run back to Step 0, or the run stopped at a collision, an exit 3, a no, or a dry-run; Resume row 5 runs Step 3, the confirmation again, then Step 4, whose Done when is merge-test/0.md and baseline.txt on disk and every unheld lane's report saved verbatim",
       "outcomes": [
         {
           "name": "confirmed, then Step 4 in the same invocation",

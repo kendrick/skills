@@ -295,6 +295,16 @@ require_text "$skill" "leave its Answer \`unclear\`"
 require_text "$skill" "On \`start\`, end the message with \"Starting.\""
 # A plan set aside has no lane, so without the command nobody knows it still has to run.
 require_text "$skill" "run \`divvy-up <path>\` after the wave merges"
+# Without this search, an issue whose plan sits only in the plan directory refuses the wave.
+require_text "$skill" "work-wave/scripts/find-plan.py --repo REPO --issue N\` prints"
+# Without this copy, start-or-ask.py exits 3 on every wave. A copy of PLAN[N] for a started lane would restart the wave forever once that plan is edited.
+require_text "$skill" "Then copy the file Step 1 proves each lane on, byte for byte, to \`WAVE_DIR/plans/issue-<N>.md\`, before any later step reads a plan: the lane's \`RUN_DIR/plan.md\` where that file exists"
+# Passing the wave's copy as --lane would hide every edit made since the wave read the plan.
+require_text "$skill" "a copy compared with itself always matches"
+# Without the delete, Step 0's resume probe finds the old order.md and comes straight back to Step 3 with the stale proof.
+require_text "$skill" "On \`restart: <reasons>\`, print the reasons, delete WAVE_DIR, and run Step 0 again"
+# Asked first, the user answers questions about a plan that has since changed.
+require_text "$skill" "Act on a \`restart\` or an exit 3 before any \`ask\` row reaches the user"
 
 # The skill ends by handing a human the merge order, and merges nothing itself.
 require_text "$skill" "\"a human merges, in this order\""
@@ -2504,6 +2514,15 @@ so_expect "an ask row with another answer" 0 "ask: the coupling of issue-7 issue
 # Settling the row must not turn a resumed wave into one that starts by itself.
 so_coupling unclear none
 so_expect "an ask row since settled" 0 "ask: the coupling of issue-7 issue-8 is the user's call" "${so_7[@]}" "${so_8[@]}"
+so_coupling Unclear none
+so_expect "an Answer with a capital" 0 "ask: the coupling of issue-7 issue-8 is the user's call" "${so_7[@]}" "${so_8[@]}"
+# A pair nobody answered for has no row to read as `unclear`.
+printf '| Pair | Answer | Evidence | Resolution |\n|---|---|---|---|\n' >"$so/coupling.md"
+so_expect "a pair with no row" 3 "" "${so_7[@]}" "${so_8[@]}"
+grep -qF "coupling.md answers 0 of 1 lane pairs" "$tmp/so.err" || {
+  echo "start-or-ask a pair with no row: stderr names no counts: $(cat "$tmp/so.err")" >&2
+  exit 1
+}
 so_coupling "directional 7→8" "hold: issue-8 until issue-7 merges"
 so_order held
 so_expect "a held lane" 0 "ask: issue-8 is held" "${so_7[@]}" "${so_8[@]}"
@@ -2521,14 +2540,25 @@ so_expect "given, with no header" 0 "start" --lane "issue-7=given:$tmp/so-draft.
 # as it was. Asking would put that stale proof in front of the user.
 so_expect "a plan edited after the wave read it" 0 "restart: $tmp/so-7.md is not the plan the wave read for issue-7" \
   "${so_7[@]}" "${so_8[@]}" --dry-run
-# A started lane is proved on its run's copy, so its snapshot doesn't matter.
+# A lane whose run started before the wave read its plans was proved on the
+# run's copy, so the wave's copy starts out equal to it.
 so_run="$tmp/start-or-ask/work-issue/issue-7"
 mkdir -p "$so_run"
+cp "$tmp/so-7.md" "$so/plans/issue-7.md"
 { cat "$tmp/so-7.md"; printf '\n## Waves\n\n| Wave |\n'; } >"$so_run/plan.md"
 so_expect "a started lane" 0 "start" "${so_7[@]}" "${so_8[@]}"
 printf '# Plan\n\nIssue: you/app#7\n\n## Task 1\n\nBuild it differently.\n' >"$tmp/so-edited.md"
 so_expect "a started lane whose plan was edited" 0 "ask: $tmp/so-edited.md changed after issue-7's run copied it, and that run builds the copy" \
   --lane "issue-7=planned:$tmp/so-edited.md" "${so_8[@]}"
+# A dry run, an edit, then `work-issue 7`: the run copies the edited plan, so
+# the source and the run agree while the wave's proof describes the old text.
+cp "$tmp/so-edited.md" "$so_run/plan.md"
+so_expect "a run that began on an edited plan" 0 "restart: $so_run/plan.md is not the plan the wave read for issue-7" \
+  --lane "issue-7=planned:$tmp/so-edited.md" "${so_8[@]}"
+# The restart copies the run's file, table included, and must not restart again.
+{ cat "$tmp/so-7.md"; printf '\n## Waves\n\n| Wave |\n'; } >"$so_run/plan.md"
+cp "$so_run/plan.md" "$so/plans/issue-7.md"
+so_expect "a started lane after the restart" 0 "start" "${so_7[@]}" "${so_8[@]}"
 
 sed 's/Build it/Guild it/' "$tmp/so-7.md" >"$tmp/so-same-length.md"
 so_expect "a started lane whose plan kept its length" 0 "ask: $tmp/so-same-length.md changed after issue-7's run copied it, and that run builds the copy" \
@@ -2538,6 +2568,7 @@ printf '# Plan\n\nIssue: you/app#7\n' >"$tmp/so-cut.md"
 so_expect "a started lane whose plan was cut short" 0 "ask: $tmp/so-cut.md changed after issue-7's run copied it, and that run builds the copy" \
   --lane "issue-7=planned:$tmp/so-cut.md" "${so_8[@]}"
 { cat "$tmp/so-7.md"; printf '\n## Waves\n\n| Wave |\n\n## Task 2\n\nMore.\n'; } >"$so_run/plan.md"
+cp "$so_run/plan.md" "$so/plans/issue-7.md"
 so_expect "a run copy holding a task the plan dropped" 0 "ask: $tmp/so-7.md changed after issue-7's run copied it, and that run builds the copy" \
   "${so_7[@]}" "${so_8[@]}"
 { cat "$tmp/so-7.md"; printf '\n## Waves\n\n| Wave |\n'; } >"$so_run/plan.md"
