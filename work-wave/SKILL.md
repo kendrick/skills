@@ -157,7 +157,7 @@ Wave 113-114-115: 3 lanes on opus, worktrees at `../skills-issue-113/`, `../skil
 With 115's plan passed as `--plan 115=PATH`, the script prints `start` and the same message would end:
 
 ```
-This wave will: run `work-issue N <plan> --isolate --no-publish` in each lane, with the same flags, unattended through its red-team, then, once the merge test is green, run each again without `--no-publish` to push `issue-N` and open a pull request against `main`. Never `main`. Starting.
+This wave will: run `work-issue N <plan> --isolate --no-publish` in each lane, with `--review-loop[=<comment>]` and the policy ` --auto-budget 4.0 --defer-after 3 --repair-class unowned-write` added, the first only where the wave carries it, unattended through its red-team, then, once the merge test is green, run each again without `--no-publish` to push `issue-N` and open a pull request against `main`. Never `main`. Starting.
 ```
 
 Each lane shows its plan's path and how it was found, because that is the user's only check that a plan found in a shared directory is the right one. Set-aside plans follow the held lanes, and the clause is left out where there are none.
