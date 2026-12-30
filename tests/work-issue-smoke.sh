@@ -120,6 +120,9 @@ require_file tests/fixtures/work-issue/probes/row-17-worker-queue.json
 require_file tests/fixtures/work-issue/probes/row-05-gated.json
 # A drafted plan still waiting for its answer: live too, and owed the recap.
 require_file tests/fixtures/work-issue/probes/row-05-draft.json
+# The same draft where somebody made or pushed issue-N before the answer.
+require_file tests/fixtures/work-issue/probes/row-05-draft-branch-local.json
+require_file tests/fixtures/work-issue/probes/row-05-draft-branch-remote.json
 # An all-queued round with everything answered and published: done, waiting
 # on the reviewer, since a queue-only round pushes nothing and SINCE stays.
 require_file tests/fixtures/work-issue/probes/row-18-answered.json
@@ -320,6 +323,18 @@ require_text work-issue/SKILL.md "Where \`eli5\` is installed, invoke it by name
 require_text work-issue/SKILL.md "Where it is not, write the TL;DR yourself"
 # Without both deletes, the next run offers a declined plan again: the draft at the recap, or plan.md's Waves table at the confirmation.
 require_text work-issue/SKILL.md "On a no, delete \`RUN_DIR/draft-plan.md\` and \`RUN_DIR/plan.md\`"
+# Without this, a no after a crashed yes leaves the declined plan where route 4 finds it.
+require_text work-issue/SKILL.md "Byte-identical to \`RUN_DIR/draft-plan.md\`: this run's own copy, left by a crash after a yes and before the draft was deleted. Delete that copy and go on."
+# Without these, a preview deletes a file from the user's plan directory.
+require_text work-issue/SKILL.md "Under \`--dry-run\`, leave the copy in place and go on"
+require_text work-issue/references/resume.md "Under \`--dry-run\`, the Name check leaves a byte-identical copy in the plan directory"
+# Without these, a lane that has a plan is told to go and write one.
+require_text work-issue/SKILL.md "With one it refuses with \"A drafted plan is waiting at \`RUN_DIR/draft-plan.md\`; answer it with \`work-issue N\`, then run this again.\""
+require_text work-issue/references/resume.md "refuse with \"A drafted plan is waiting at \`RUN_DIR/draft-plan.md\`; answer it with \`work-issue N\`, then run this again.\""
+# Without this, a usage error loops between the planner and the gate forever.
+require_text work-issue/SKILL.md "Exit 3 from \`recap.py\` stops the run quoting its stderr"
+# Without this, a session killed after the user names a weak path comes back with no record of which file it was.
+require_text work-issue/SKILL.md "keep \`RUN_DIR/draft-plan.md\` until the user answers the message about this path"
 # Without this row, the probe prints a field whose meaning resume.md never gives.
 require_text work-issue/references/resume.md "| \`draft_plan\` |"
 # Without row 239, nothing records why the second stop and plan mode went.
@@ -729,6 +744,11 @@ grep -Fq 'needs a `## Settled Choices` section' "$rc/err" || { cat "$rc/err" >&2
 printf '# Plan\n\n## Settled Choices\n\n```\n# comment\n```\n\n- After the fence.\n\n## Choices to Confirm\n\nNone.\n' >"$rc/fence.md"
 rc_run 0 --draft "$rc/fence.md" --branch issue-42
 grep -Fxq -- '- After the fence.' "$rc/out" || { echo "recap.py dropped a choice below a fenced example" >&2; exit 1; }
+# A shorter fence shown inside a longer one is text. Read as the closing fence,
+# it makes the example's `# x` a heading that cuts off the choice below.
+printf '# Plan\n\n## Settled Choices\n\n````\n```\n# x\n```\n````\n\n- After the nested fence.\n\n## Choices to Confirm\n\nNone.\n' >"$rc/nested.md"
+rc_run 0 --draft "$rc/nested.md" --branch issue-42
+grep -Fxq -- '- After the nested fence.' "$rc/out" || { echo "recap.py dropped a choice below a nested fence" >&2; exit 1; }
 rc_run 3 --draft "$rc/gone.md" --branch issue-42
 rc_run 3 --draft "$rc/draft.md" --branch main
 
@@ -2330,7 +2350,7 @@ refute_text work-issue/scripts/run-state.py "codex-review-state"
 # The grep stops at `reason:` so a reworded reason does not fail the suite.
 probes_dir=tests/fixtures/work-issue/probes
 declare -a probe_cases=(
-  "row-01:done" "row-01-queued:stop" "row-02:wait" "row-03:stop" "row-04:0" "row-05:0" "row-05-gated:0" "row-05-draft:0" "row-06:0"
+  "row-01:done" "row-01-queued:stop" "row-02:wait" "row-03:stop" "row-04:0" "row-05:0" "row-05-gated:0" "row-05-draft:0" "row-05-draft-branch-local:0" "row-05-draft-branch-remote:0" "row-06:0"
   "row-07:2" "row-07-isolation-incomplete:1" "row-07-committed-unreported:stop" "row-07-committed-unreported-herdr:stop" "row-07-herdr-absent:2" "row-21:wait" "row-08:3" "row-09:3" "row-10:4" "row-11:4" "row-11-trigger-unrecorded:4" "row-12:5" "row-13:5"
   "row-14:6" "row-15:6" "row-16:7" "row-17:8" "row-17-queued:8" "row-17-postpush:8" "row-17-pushed-item1-pending:8" "row-17-pushed-item1-findings:8" "row-17-pushed-refire-findings:8" "row-17-pushed-refire-pending:8" "row-17-item1-redteam-repaired:8" "row-17-item1-redteam-refire:8" "row-10-item1-failed-conflict:4" "row-10-item1-failed-rebase:4"
   "row-10-repair-unverified:4" "row-10-repair-needed:4" "row-10-failed-twice:stop" "row-10-failed-twice-answered:4" "row-13-prepr-repair-clean:5" "row-16-earlier-queued:8" "row-17-review-repair-unpushed:8" "row-17-deferred-owed:8" "row-17-worker-queue:8" "row-18-answered:done" "row-18:done"
@@ -2417,11 +2437,14 @@ grep -Fq "phase: stop reason: unknown probe fields: branch_remote, base_sha_stat
 
 # Row 5's three readings share a phase too: archive, resume at the confirmation,
 # or resume at the recap. The draft fixture also has a Waves table, because the
-# copy it was gated on has one, and the confirmation would run it unapproved.
-grep -Fq "resume at the recap" <<<"$(python3 "$run_state" phase --probe "$probes_dir/row-05-draft.json")" || {
-  echo "row-05-draft.json should resume at the recap, since nobody has answered its draft" >&2
-  exit 1
-}
+# copy it was gated on has one, and the confirmation would run it unapproved. An
+# issue-N branch changes nothing: read by row 7, it starts Step 1 on that table.
+for fixture in row-05-draft row-05-draft-branch-local row-05-draft-branch-remote; do
+  grep -Fq "resume at the recap" <<<"$(python3 "$run_state" phase --probe "$probes_dir/$fixture.json")" || {
+    echo "$fixture.json should resume at the recap, since nobody has answered its draft" >&2
+    exit 1
+  }
+done
 grep -Fq "resume at the confirmation" <<<"$(python3 "$run_state" phase --probe "$probes_dir/row-05-gated.json")" || {
   echo "row-05-gated.json should resume at the confirmation, not archive the run" >&2
   exit 1

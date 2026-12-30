@@ -1370,11 +1370,12 @@ def phase_of(probe):
     if not adopted:
         if not branch_anywhere and not flag(probe, "run_dir"):
             return "0", "row 4: no branch anywhere and no run dir, so this issue is fresh"
+        # Ahead of every read of the Waves table, branch or no branch: the
+        # recap's shape line comes from divvy-up, so plan.md already holds a
+        # table nobody approved, and row 7 would build it.
+        if flag(probe, "run_dir") and flag(probe, "draft_plan"):
+            return "0", "row 5: a drafted plan is waiting for an answer; resume at the recap"
         if flag(probe, "run_dir") and not branch_anywhere:
-            # Ahead of the Waves table: the recap's shape line comes from
-            # divvy-up, so plan.md already holds a table nobody approved.
-            if flag(probe, "draft_plan"):
-                return "0", "row 5: a drafted plan is waiting for an answer; resume at the recap"
             # Step 0 writes plan.md's Waves table before Step 1 makes the branch,
             # so a stop between the two is a live run, not a dead one: the table
             # is the gate's own artifact, and archiving it re-ran the gate.

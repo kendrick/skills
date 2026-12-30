@@ -28,11 +28,14 @@ class _Parser(argparse.ArgumentParser):
 
 
 def section(text, heading):
-    body, inside, fenced = [], False, False
+    body, inside, fence = [], False, None
     for line in text.splitlines():
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
-        elif not fenced and re.match(r"#{1,2} ", line):
+        mark = re.match(r"\s*(`{3,}|~{3,})(.*)", line)
+        if mark and not fence:
+            fence = mark[1]
+        elif mark and mark[1].startswith(fence) and not mark[2].strip():
+            fence = None
+        elif not fence and re.match(r"#{1,2} ", line):
             inside = line.rstrip() == f"## {heading}"
             continue
         if inside:
