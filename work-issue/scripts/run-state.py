@@ -55,7 +55,7 @@ cannot administer the repo reads every setting as null), a missing key, a
 missing file, or a file that does not parse answers `full`, the second two with
 one stderr line naming the file; reading `null` as false would skip the prose
 pass on every repo the token cannot see into. DIR/full_commit_pass, an empty
-marker the run writes when the user overrules at Stop 2, forces `full` and
+marker the run writes when the user overrules at the confirmation, forces `full` and
 survives a resume. It never calls `gh` and never exits 1.
 
 `reuse-baseline` copies a work-wave baseline to --out when its base SHA and
@@ -205,6 +205,7 @@ PROBE_FIELDS = (
     ("branch_local", "bool", ()),
     ("branch_remote", "bool", ()),
     ("run_dir", "bool", ()),
+    ("draft_plan", "bool", ()),
     ("base_sha", "bool", ()),
     ("baseline", "bool", ()),
     ("base_sha_state", "enum", ("current", "not-merge-base", "not-ancestor", "absent")),
@@ -1370,6 +1371,10 @@ def phase_of(probe):
         if not branch_anywhere and not flag(probe, "run_dir"):
             return "0", "row 4: no branch anywhere and no run dir, so this issue is fresh"
         if flag(probe, "run_dir") and not branch_anywhere:
+            # Ahead of the Waves table: the recap's shape line comes from
+            # divvy-up, so plan.md already holds a table nobody approved.
+            if flag(probe, "draft_plan"):
+                return "0", "row 5: a drafted plan is waiting for an answer; resume at the recap"
             # Step 0 writes plan.md's Waves table before Step 1 makes the branch,
             # so a stop between the two is a live run, not a dead one: the table
             # is the gate's own artifact, and archiving it re-ran the gate.
@@ -2021,6 +2026,13 @@ def g_run_dir(ctx):
     """RUN_DIR exists. Read, never created: a probe that made it would turn a
     fresh issue into row 5's dead run."""
     return ctx.run_dir.is_dir()
+
+
+@gatherer("draft_plan")
+def g_draft_plan(ctx):
+    """A plan this run drafted that nobody has answered yet. Step 0 deletes the
+    file on a yes and on a no, so its presence alone says the recap is owed."""
+    return ctx.path("draft-plan.md").is_file()
 
 
 @gatherer("base_sha")

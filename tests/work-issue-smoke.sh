@@ -49,9 +49,11 @@ require_file work-issue/README.md
 require_file work-issue/references/worker-prompt.md
 require_file work-issue/references/redteam.md
 require_file work-issue/references/resume.md
+require_file work-issue/references/planner-brief.md
 require_file work-issue/references/triage.md
 require_file work-issue/scripts/check-plan.py
 require_file work-issue/scripts/find-plan.py
+require_file work-issue/scripts/recap.py
 require_file work-issue/scripts/check-inflight.py
 require_file work-issue/scripts/run-state.py
 require_file work-issue/scripts/merge-verdicts.py
@@ -116,6 +118,8 @@ require_file tests/fixtures/work-issue/probes/row-17-deferred-owed.json
 require_file tests/fixtures/work-issue/probes/row-17-worker-queue.json
 # A gated run that stopped before Step 1 made its branch: live, not dead.
 require_file tests/fixtures/work-issue/probes/row-05-gated.json
+# A drafted plan still waiting for its answer: live too, and owed the recap.
+require_file tests/fixtures/work-issue/probes/row-05-draft.json
 # An all-queued round with everything answered and published: done, waiting
 # on the reviewer, since a queue-only round pushes nothing and SINCE stays.
 require_file tests/fixtures/work-issue/probes/row-18-answered.json
@@ -293,41 +297,47 @@ require_text work-issue/SKILL.md "**Plan block.** Runs only on a direct invocati
 require_text work-issue/SKILL.md "The first entry of \`WORK_ISSUE_PLAN_DIRS\` when that is set and non-empty, else \`~/.claude/plans\` when the variable is unset and that directory exists."
 require_text work-issue/SKILL.md "set \`WORK_ISSUE_PLAN_DIRS\` to a plan directory outside this repository, then \`work-issue N\`."
 require_text work-issue/SKILL.md "\`<plan dir>/<owner>-<name>-<N>-<slug>.md\`"
-# Planner order: writing-plans, then plan mode, then the refusal.
-require_text work-issue/SKILL.md "the \`writing-plans\` skill, invoked by name with the issue's title, body, and CRITERIA from \`RUN_DIR/issue.md\`"
-require_text work-issue/SKILL.md "2. the harness's plan mode: in Claude Code, EnterPlanMode, then ExitPlanMode, whose approval is Stop 1's approval."
-require_text work-issue/SKILL.md "3. neither: refuse with the plan gate's refusal below, as a wrapped invocation does."
-# Stop 1 sees only a draft the gate passed; a failure goes to the planner.
+# The recap shows only a draft the gate passed; a failure goes to the planner.
 require_text work-issue/SKILL.md "never to the user as a refusal, and the gate runs again until it passes."
-require_text work-issue/SKILL.md "For both planners the file reaches the plan directory only by this copy, so \`find-plan.py\` runs after the copy"
 require_text work-issue/SKILL.md "Inside the Plan block, both halves send the draft back to the planner instead of refusing."
-require_text work-issue/SKILL.md "Stop 1 approves an artifact, the plan, and grants nothing, so the one-confirmation rule holds"
-require_text work-issue/SKILL.md "This message is Stop 2 wherever the Plan block ran, and a plan it drafted shows as \`Plan: <saved path> (planned this run).\`"
-require_text work-issue/SKILL.md "| A wrapped invocation with no plan, or a direct one with neither planner present | 0 |"
+require_text work-issue/SKILL.md "| A wrapped invocation with no plan | 0 |"
 require_text work-issue/SKILL.md "| A direct invocation with no plan and no plan directory | 0 |"
-require_text work-issue/SKILL.md "| Stop 1, the drafted plan put to the user and declined | 0 |"
-# The draft lives in RUN_DIR, where no PLAN route looks, until Stop 1 approves it (row 179, PR #287): saved in the plan directory, an interrupted session's draft resolved by route 4 and ran unapproved.
-require_text work-issue/SKILL.md "told to save to \`RUN_DIR/draft-plan.md\` and to stop once the plan is saved"
-require_text work-issue/SKILL.md "with the old draft kept as \`draft-plan.md\` in the run dir moved under \`closed/\`"
+require_text work-issue/SKILL.md "| The recap for a drafted plan, answered no | 0 |"
+# --- #548: an unplanned issue gets one recap and one "Go?". ---
+
+# Deliberately Not Built: a separate approval for the plan (row 239). Either name coming back means the user answers twice before anything builds.
+refute_text work-issue/SKILL.md "Stop 1"
+refute_text work-issue/SKILL.md "Stop 2"
+# Deliberately Not Built: plan mode as a planner (row 239). Leaving plan mode is an approval of its own, so it always adds a second question.
+refute_text work-issue/SKILL.md "EnterPlanMode"
+require_text _maintenance/work-issue/RATIONALE.md "| Plan mode as a planner | Row 239."
+# Without this call, the agent retells the planner's choices from memory, and a yes can approve one the recap left out.
+require_text work-issue/SKILL.md "work-issue/scripts/recap.py --draft RUN_DIR/draft-plan.md"
+# Without the brief, the planner never hears which sections recap.py reads, or that it must stop once the plan is saved.
+require_text work-issue/SKILL.md "references/planner-brief.md"
+# Without the first line, an installed eli5 goes unused; without the second, a missing one leaves the recap with no TL;DR.
+require_text work-issue/SKILL.md "Where \`eli5\` is installed, invoke it by name on \`RUN_DIR/draft-plan.md\`"
+require_text work-issue/SKILL.md "Where it is not, write the TL;DR yourself"
+# Without both deletes, the next run offers a declined plan again: the draft at the recap, or plan.md's Waves table at the confirmation.
+require_text work-issue/SKILL.md "On a no, delete \`RUN_DIR/draft-plan.md\` and \`RUN_DIR/plan.md\`"
+# Without this row, the probe prints a field whose meaning resume.md never gives.
+require_text work-issue/references/resume.md "| \`draft_plan\` |"
+# Without row 239, nothing records why the second stop and plan mode went.
+require_text _maintenance/work-issue/RATIONALE.md "| 239 | An unplanned issue gets one question"
 # Deliberately Not Built: saving the draft into the plan directory before approval (row 179, PR #287 r4450540721).
 refute_text work-issue/SKILL.md "told to save to that path and to stop once the plan is saved"
 # Deliberately Not Built: keeping a saved plan the lookup can't find (rows 179 and 236). The header lines settle a plan's repository, so no saved plan needs its path typed.
 refute_text work-issue/SKILL.md "resolves only by path"
 require_text _maintenance/work-issue/RATIONALE.md "| Keeping a saved plan that the lookup can't find | Rows 179 and 236."
-# Without the rename, a plan-mode draft whose filename holds N makes every copy ambiguous, and the user approves the same plan forever (row 236).
-require_text work-issue/SKILL.md "Under plan mode, next rename plan mode's own draft from \`<draft>.md\` to \`<draft>.v1.md\`"
-require_text work-issue/SKILL.md "so the rename never overwrites a file"
-require_text work-issue/SKILL.md "Under plan mode, rename the draft back to \`<draft>.md\` before the planner gets it."
 # Without these, the docs refuse a pair the script accepts, or hide that a header line overrules the number.
 require_text work-issue/SKILL.md "accepted when a number typed beside it is one its text cites"
 require_text work-issue/README.md "unless you type beside it a number its text cites"
-require_text _maintenance/work-issue/RATIONALE.md "| Saving a draft into the plan directory before Stop 1's approval | Row 179"
+require_text _maintenance/work-issue/RATIONALE.md "| Saving a draft into the plan directory before the recap's yes | Row 179"
 # A file already at <owner>-<name>-<N>-<slug>.md is one the lookup didn't accept, so only this check keeps the copy from overwriting it (row 179).
-require_text work-issue/SKILL.md "Check whether that file exists before invoking either planner, and again immediately before that copy."
-require_text work-issue/SKILL.md "| A direct invocation whose \`<plan dir>/<owner>-<name>-<N>-<slug>.md\` already exists, before planning or at the copy after Stop 1 | 0 |"
+require_text work-issue/SKILL.md "Check whether that file exists before invoking the planner, and again immediately before that copy."
+require_text work-issue/SKILL.md "| A direct invocation whose \`<plan dir>/<owner>-<name>-<N>-<slug>.md\` already exists, before planning or at the copy after the yes | 0 |"
 require_text work-issue/SKILL.md "\"move it or pass a plan path, then \`work-issue N\`.\""
 require_text _maintenance/work-issue/RATIONALE.md "| 179 | The draft lives in \`RUN_DIR/draft-plan.md\`"
-require_text work-issue/SKILL.md "On a decline, delete \`RUN_DIR/draft-plan.md\`"
 require_text work-issue/SKILL.md "\"Plan declined and deleted; \`work-issue N\` drafts a new one.\""
 # --dry-run previews and must not draft (row 178). drive.py's grant step is a dry run on a wrapped launch, so it halts on an unplanned issue, never plans.
 require_text work-issue/SKILL.md "| \`--dry-run\` on a direct invocation where every PLAN route missed | 0 |"
@@ -359,7 +369,7 @@ require_text work-issue/SKILL.md "set to the empty string, or a first entry that
 require_text work-issue/SKILL.md "A set first entry that is missing or not a directory never reaches this block"
 awk '/^\*\*Plan block\.\*\*/ { on = 1 } on && /^3\. The plan gate/ { exit } on { print }' work-issue/SKILL.md >"$tmp/plan-block.md"
 require_text "$tmp/plan-block.md" "**Plan block.**"
-require_text "$tmp/plan-block.md" "- **Stop 1.**"
+require_text "$tmp/plan-block.md" "- **Copy.**"
 refute_text "$tmp/plan-block.md" "docs/plans"
 
 # --- find-plan.py, run for real. Every case pins exact stdout and the exit
@@ -491,8 +501,8 @@ for name in 113-a.md 113-a.v2.md 113-a.pre-amend.md; do
 done
 fp_find
 fp_expect "superseded copies" 0 "planned $fp_dir/113-a.md"
-# Plan mode's own draft can match by filename, and then the copy saved after
-# Stop 1 never reads as planned until the draft takes a superseded name (row 236).
+# A draft the user made in plan mode can match by filename. Beside a saved plan
+# it makes the issue ambiguous until it takes a superseded name (row 236).
 fp_reset
 fp_plan work-issue-113-snoopy.md "# Plan for #113" "kendrick/skills"
 fp_plan kendrick-skills-113-a.md "Issue: kendrick/skills#113" "Repo: kendrick/skills"
@@ -609,7 +619,7 @@ sa_expect "conversation plan" 0 "ask: the plan is only in the conversation" \
   --started-by user --plan conversation --isolation settled
 sa_expect "isolation open" 0 "ask: the isolation choice is open" \
   --started-by user --plan planned --isolation ask "${sa_files[@]}"
-# Stop 1 and Stop 2 both stay for a drafted plan until #548 merges them.
+# The recap's yes is the only approval a drafted plan gets, so it always asks.
 sa_expect "drafted this run" 0 "ask: this run drafted the plan" \
   --started-by user --plan drafted --isolation settled
 # A dry run leaves a copy behind, and an edit after it would never be built.
@@ -645,6 +655,82 @@ sa_expect "given with no files" 3 "" --started-by user --plan given --isolation 
 sa_expect "missing copy" 3 "" --started-by user --plan planned --isolation settled \
   --plan-file "$sa/plan.md" --copy "$sa/none.md"
 sa_expect "unknown plan state" 3 "" --started-by user --plan unplanned --isolation settled
+
+# --- recap.py, run for real. The user approves the plan and the push from this
+# text alone, so a choice it drops is one nobody approved. ---
+rc="$tmp/recap"
+mkdir -p "$rc"
+cat >"$rc/draft.md" <<'MD'
+# Fix login
+
+Issue: you/app#42
+Repo: you/app
+
+## Settled Choices
+
+- Reuse `parse()`. A second parser would drift.
+
+### Smaller ones
+
+- Keep the flag name.
+
+## Choices to Confirm
+
+- Should a blank name fail? Default: yes, exit 3.
+
+## Task 1
+
+- not a choice
+MD
+cat >"$rc/want" <<MD
+Plan: \`$rc/draft.md\` (planned this run), saved to \`/plans/you-app-42-fix-login.md\` on yes.
+
+Choices the planner made:
+
+- Reuse \`parse()\`. A second parser would drift.
+
+### Smaller ones
+
+- Keep the flag name.
+
+Choices to confirm, where a yes takes the default:
+
+- Should a blank name fail? Default: yes, exit 3.
+
+On yes: save the plan, execute, commit each passing wave, push \`issue-42\` to origin, open a PR against \`main\`, and push repair commits, without asking again. Never \`main\`.
+MD
+rc_run() {
+  local want="$1" status=0
+  shift
+  work-issue/scripts/recap.py --save-to /plans/you-app-42-fix-login.md --default main "$@" >"$rc/out" 2>"$rc/err" || status=$?
+  [[ "$status" == "$want" ]] || {
+    echo "recap.py $*: exit $status, wanted $want" >&2
+    cat "$rc/out" "$rc/err" >&2
+    exit 1
+  }
+}
+rc_run 0 --draft "$rc/draft.md" --branch issue-42
+diff "$rc/want" "$rc/out" >&2 || { echo "recap.py printed the wrong recap" >&2; exit 1; }
+# A withheld push must not be read as granted.
+rc_run 0 --draft "$rc/draft.md" --branch issue-42 --no-publish
+grep -Fxq 'On yes: save the plan, execute, and commit each passing wave.' "$rc/out" || {
+  echo "recap.py --no-publish still grants the push: $(tail -1 "$rc/out")" >&2
+  exit 1
+}
+# A planner that recorded no choices has to say so, or the recap hides the gap.
+sed '/^## Choices to Confirm/,/^## Task 1/{/^## Task 1/!d;}' "$rc/draft.md" >"$rc/no-confirm.md"
+rc_run 1 --draft "$rc/no-confirm.md" --branch issue-42
+grep -Fq 'needs a `## Choices to Confirm` section' "$rc/err" || { cat "$rc/err" >&2; exit 1; }
+printf '# Plan\n\n## Settled Choices\n\n## Choices to Confirm\n\nNone.\n' >"$rc/empty.md"
+rc_run 1 --draft "$rc/empty.md" --branch issue-42
+grep -Fq 'needs a `## Settled Choices` section' "$rc/err" || { cat "$rc/err" >&2; exit 1; }
+# A `# comment` in a fenced example is code. Read as a heading, it cuts off every
+# choice below it, and the recap still exits 0.
+printf '# Plan\n\n## Settled Choices\n\n```\n# comment\n```\n\n- After the fence.\n\n## Choices to Confirm\n\nNone.\n' >"$rc/fence.md"
+rc_run 0 --draft "$rc/fence.md" --branch issue-42
+grep -Fxq -- '- After the fence.' "$rc/out" || { echo "recap.py dropped a choice below a fenced example" >&2; exit 1; }
+rc_run 3 --draft "$rc/gone.md" --branch issue-42
+rc_run 3 --draft "$rc/draft.md" --branch main
 
 # --- Every step heading. The resume table, the references, and the README all
 # point at steps by number, so a step folded into its neighbor leaves every one
@@ -2244,7 +2330,7 @@ refute_text work-issue/scripts/run-state.py "codex-review-state"
 # The grep stops at `reason:` so a reworded reason does not fail the suite.
 probes_dir=tests/fixtures/work-issue/probes
 declare -a probe_cases=(
-  "row-01:done" "row-01-queued:stop" "row-02:wait" "row-03:stop" "row-04:0" "row-05:0" "row-05-gated:0" "row-06:0"
+  "row-01:done" "row-01-queued:stop" "row-02:wait" "row-03:stop" "row-04:0" "row-05:0" "row-05-gated:0" "row-05-draft:0" "row-06:0"
   "row-07:2" "row-07-isolation-incomplete:1" "row-07-committed-unreported:stop" "row-07-committed-unreported-herdr:stop" "row-07-herdr-absent:2" "row-21:wait" "row-08:3" "row-09:3" "row-10:4" "row-11:4" "row-11-trigger-unrecorded:4" "row-12:5" "row-13:5"
   "row-14:6" "row-15:6" "row-16:7" "row-17:8" "row-17-queued:8" "row-17-postpush:8" "row-17-pushed-item1-pending:8" "row-17-pushed-item1-findings:8" "row-17-pushed-refire-findings:8" "row-17-pushed-refire-pending:8" "row-17-item1-redteam-repaired:8" "row-17-item1-redteam-refire:8" "row-10-item1-failed-conflict:4" "row-10-item1-failed-rebase:4"
   "row-10-repair-unverified:4" "row-10-repair-needed:4" "row-10-failed-twice:stop" "row-10-failed-twice-answered:4" "row-13-prepr-repair-clean:5" "row-16-earlier-queued:8" "row-17-review-repair-unpushed:8" "row-17-deferred-owed:8" "row-17-worker-queue:8" "row-18-answered:done" "row-18:done"
@@ -2329,7 +2415,13 @@ grep -Fq "phase: stop reason: unknown probe fields: branch_remote, base_sha_stat
   exit 1
 }
 
-# Rows 5's two readings share a phase too: archive, or resume at the confirmation.
+# Row 5's three readings share a phase too: archive, resume at the confirmation,
+# or resume at the recap. The draft fixture also has a Waves table, because the
+# copy it was gated on has one, and the confirmation would run it unapproved.
+grep -Fq "resume at the recap" <<<"$(python3 "$run_state" phase --probe "$probes_dir/row-05-draft.json")" || {
+  echo "row-05-draft.json should resume at the recap, since nobody has answered its draft" >&2
+  exit 1
+}
 grep -Fq "resume at the confirmation" <<<"$(python3 "$run_state" phase --probe "$probes_dir/row-05-gated.json")" || {
   echo "row-05-gated.json should resume at the confirmation, not archive the run" >&2
   exit 1
@@ -3680,6 +3772,13 @@ for terminal_bundle in "$bundles_dir/merged.json" "$tmp/bundle-closed.json"; do
   [[ "$terminal_got" == "${terminal_want/MERGED/$terminal_state}" ]] || {
     echo "phase on a $terminal_state bundle with no SINCE should print row 1's line, ${terminal_want/MERGED/$terminal_state}, got: $terminal_got" >&2; exit 1; }
 done
+
+# draft_plan alone says a drafted plan still waits for its answer, so a read of
+# any other path sends that draft to closed/ or runs it unapproved.
+dp="$(new_run draft)"
+expect_field "with no draft-plan.md" draft_plan false "$dp" "$lab_repo"
+printf '# Plan\n' >"$dp/draft-plan.md"
+expect_field "with a draft-plan.md" draft_plan true "$dp" "$lab_repo"
 
 # has_waves and wave_tasks read the table the way the vendored parser does:
 # stripped lines, compact rows, and a table that ends at its first non-table line.
@@ -6384,9 +6483,9 @@ grep -Fq -- "VERDICTS_FILE" <<<"$prompt_block" && {
 require_text _maintenance/work-issue/RATIONALE.md "\`WORK_ISSUE_REPRODUCER\` is opt-in, and every fallback reaches the subagent"
 require_text _maintenance/work-issue/RATIONALE.md "\`merge-verdicts.py\` builds \`round-<k>.json\`"
 require_text _maintenance/work-issue/RATIONALE.md "**The executor preference isn't recorded in RUN_DIR.**"
-# The README names merge-verdicts.py and counts it among the ten scripts.
+# The README names merge-verdicts.py and counts it among the eleven scripts.
 require_text work-issue/README.md "merge-verdicts.py"
-require_text work-issue/README.md "Python 3 for the ten bundled scripts"
+require_text work-issue/README.md "Python 3 for the eleven bundled scripts"
 # Cut: routing other dispatches through WORK_ISSUE_REPRODUCER; the issue's Non-Goals keep it to the reproducer.
 refute_text work-issue/references/worker-prompt.md "WORK_ISSUE_REPRODUCER"
 refute_text adversarial-review/SKILL.md "WORK_ISSUE_REPRODUCER"
