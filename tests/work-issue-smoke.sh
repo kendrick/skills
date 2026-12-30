@@ -190,7 +190,7 @@ require_text work-issue/SKILL.md "name: work-issue"
 # from siblings too—a wave reaches it once per lane. Refuted on the bare
 # key so `: false` fails here as loudly as `: true`.
 refute_text work-issue/SKILL.md "disable-model-invocation"
-require_text work-issue/SKILL.md "argument-hint: '<issue or pull request number or URL> [plan path] [--isolate | --no-isolate] [--deep] [--max-review-rounds N] [--review-loop[=<comment>]] [--no-publish] [--until-boundary] [--wave-baseline PATH] [--auto-budget R] [--repair-class C] [--defer-after K] [--dry-run]'"
+require_text work-issue/SKILL.md "argument-hint: '<issue or pull request number or URL, or plan path> [plan path] [--isolate | --no-isolate] [--deep] [--max-review-rounds N] [--review-loop[=<comment>]] [--no-publish] [--until-boundary] [--wave-baseline PATH] [--auto-budget R] [--repair-class C] [--defer-after K] [--dry-run]'"
 
 # A description that summarizes the steps becomes the shortcut the model takes
 # instead of reading the body, which is how a nine-step skill collapses into
@@ -240,12 +240,22 @@ require_text work-issue/SKILL.md "**SINCE** — the contents of \`RUN_DIR/pushed
 # the working tree used to reach a run through route 1 or route 3 alone, and
 # the silent fall-through to the conversation is what costs a resume. Issue
 # #142 added route 4, `find-plan.py` over `WORK_ISSUE_PLAN_DIRS`, so the
-# conversation is now route 5. Pinned positively, because a refute passes just
-# as happily on a file that dropped the whole bullet. ---
+# conversation is now route 5. Since #546, route 4 reads what a plan says before
+# it trusts a filename: a hex suffix once handed one issue's plan to another.
+# Pinned positively, because a refute passes just as happily on a file that
+# dropped the whole bullet. ---
 
 require_text work-issue/SKILL.md "2. \`<ROOT>/docs/plans/*issue-<N>*.md\` or \`<ROOT>/docs/plans/*-<N>-*.md\`, newest by name"
-require_text work-issue/SKILL.md "4. the one plan \`work-issue/scripts/find-plan.py --issue N --repo REPO\` prints from the directories in \`WORK_ISSUE_PLAN_DIRS\`"
-require_text work-issue/SKILL.md "A file matches when its name contains N as a whole number, not inside a longer digit run"
+require_text work-issue/SKILL.md "4. the plan \`work-issue/scripts/find-plan.py --repo REPO --issue N\` prints as \`planned\` or \`weak\` from the directories in \`WORK_ISSUE_PLAN_DIRS\`"
+require_text work-issue/SKILL.md "no letter or digit touches it"
+# Without this call in Step 0, a plan path passed alone never resolves to its issue.
+require_text work-issue/SKILL.md "work-issue/scripts/find-plan.py --repo REPO --single --targets"
+# Without an Issue: line, the next lookup has to infer a saved plan's issue from its filename.
+require_text work-issue/SKILL.md "\`Issue: <owner>/<name>#<N>\`"
+# Without a Repo: line, a saved plan that mentions another repository can read as weak.
+require_text work-issue/SKILL.md "\`Repo: <owner>/<name>\`"
+# Without this row, a plan with no issue has no stated exit on its way to divvy-up.
+require_text work-issue/SKILL.md "| The plan cites no issue | 0 |"
 require_text work-issue/SKILL.md "Route 5 is where missing"
 require_text work-issue/SKILL.md "starts over at Step 0, where PLAN resolves in a session that no longer holds the plan"
 
@@ -282,7 +292,7 @@ require_text work-wave/references/lane-brief.md "That grant makes this a wrapped
 require_text work-issue/SKILL.md "**Plan block.** Runs only on a direct invocation where every PLAN route missed"
 require_text work-issue/SKILL.md "The first entry of \`WORK_ISSUE_PLAN_DIRS\` when that is set and non-empty, else \`~/.claude/plans\` when the variable is unset and that directory exists."
 require_text work-issue/SKILL.md "set \`WORK_ISSUE_PLAN_DIRS\` to a plan directory outside this repository, then \`work-issue N\`."
-require_text work-issue/SKILL.md "\`<plan dir>/<N>-<slug>.md\`"
+require_text work-issue/SKILL.md "\`<plan dir>/<owner>-<name>-<N>-<slug>.md\`"
 # Planner order: writing-plans, then plan mode, then the refusal.
 require_text work-issue/SKILL.md "the \`writing-plans\` skill, invoked by name with the issue's title, body, and CRITERIA from \`RUN_DIR/issue.md\`"
 require_text work-issue/SKILL.md "2. the harness's plan mode: in Claude Code, EnterPlanMode, then ExitPlanMode, whose approval is Stop 1's approval."
@@ -301,12 +311,12 @@ require_text work-issue/SKILL.md "told to save to \`RUN_DIR/draft-plan.md\` and 
 require_text work-issue/SKILL.md "with the old draft kept as \`draft-plan.md\` in the run dir moved under \`closed/\`"
 # Deliberately Not Built: saving the draft into the plan directory before approval (row 179, PR #287 r4450540721).
 refute_text work-issue/SKILL.md "told to save to that path and to stop once the plan is saved"
-# Stop 1 promises the user a kept cross-repo reference resolves only by path; Stop 2 is where that promise lands.
-require_text work-issue/SKILL.md "Where the Plan block kept a needed reference to another repository, the clause adds that the plan resolves only by path, \`work-issue N <path>\`"
+# The header lines settle a plan's repository, so no saved plan is left needing its path typed.
+refute_text work-issue/SKILL.md "resolves only by path"
 require_text _maintenance/work-issue/RATIONALE.md "| Saving a draft into the plan directory before Stop 1's approval | Row 179"
-# Another repo's <N>-<slug>.md shares the name and route 4 drops it, so only this check keeps the copy from overwriting it (row 179).
+# A file already at <owner>-<name>-<N>-<slug>.md is one the lookup didn't accept, so only this check keeps the copy from overwriting it (row 179).
 require_text work-issue/SKILL.md "Check whether that file exists before invoking either planner, and again immediately before that copy."
-require_text work-issue/SKILL.md "| A direct invocation whose \`<plan dir>/<N>-<slug>.md\` already exists, before planning or at the copy after Stop 1 | 0 |"
+require_text work-issue/SKILL.md "| A direct invocation whose \`<plan dir>/<owner>-<name>-<N>-<slug>.md\` already exists, before planning or at the copy after Stop 1 | 0 |"
 require_text work-issue/SKILL.md "\"move it or pass a plan path, then \`work-issue N\`.\""
 require_text _maintenance/work-issue/RATIONALE.md "| 179 | The draft lives in \`RUN_DIR/draft-plan.md\`"
 require_text work-issue/SKILL.md "On a decline, delete \`RUN_DIR/draft-plan.md\`"
@@ -323,6 +333,10 @@ require_text _maintenance/work-issue/RATIONALE.md "| 176 | The planner is the fi
 require_text _maintenance/work-issue/RATIONALE.md "| 177 | The plan directory is the first entry of \`WORK_ISSUE_PLAN_DIRS\`"
 require_text _maintenance/work-issue/RATIONALE.md "| Planning on a wrapped invocation | Row 174."
 require_text _maintenance/work-issue/RATIONALE.md "| Writing a plan into the repo tree | Row 177."
+# Without row 236, nothing records why a number in the filename stopped being enough.
+require_text _maintenance/work-issue/RATIONALE.md "| 236 | A plan answers for an issue only when"
+# Without this row, a filename hash comes back as the fix for colliding plan names.
+require_text _maintenance/work-issue/RATIONALE.md "| A hash in a plan's filename | Row 236."
 # Deliberately Not Built: writing a plan into the repo tree (row 177). A plan
 # there lands in the PR diff. Route 2 names `docs/plans` on purpose, so the
 # refute reads the Plan block alone, and the require on its last bullet proves
@@ -335,9 +349,8 @@ require_text "$tmp/plan-block.md" "**Plan block.**"
 require_text "$tmp/plan-block.md" "- **Stop 1.**"
 refute_text "$tmp/plan-block.md" "docs/plans"
 
-# --- Route 4, run for real. Every case pins exact stdout and the exit code,
-# because Step 0 branches on both: one path means use it, empty means fall
-# through to route 5, exit 1 means refuse. Each run gets a temp HOME so the
+# --- find-plan.py, run for real. Every case pins exact stdout and the exit
+# code, because Step 0 branches on both. Each run gets a temp HOME so the
 # unset-variable default never reads the real ~/.claude/plans. ---
 
 find_plan=work-issue/scripts/find-plan.py
@@ -346,129 +359,167 @@ fp_home="$tmp/find-plan-home"
 mkdir -p "$fp_home"
 
 fp_reset() { rm -rf "$fp_dir"; mkdir -p "$fp_dir"; }
+fp_plan() { printf '%s\n' "${@:2}" >"$fp_dir/$1"; } # NAME LINE...
 
 # fp_run [ENV_ASSIGNMENT...] -- [ARGS...]; ARGS default to the case's issue.
 fp_run() {
   local envs=()
   while [[ $# -gt 0 && "$1" != "--" ]]; do envs+=("$1"); shift; done
   [[ $# -gt 0 ]] && shift
-  [[ $# -gt 0 ]] || set -- --issue 113 --repo kendrick/skills
+  [[ $# -gt 0 ]] || set -- --issue 113
   set +e
-  fp_out="$(env ${envs[@]+"${envs[@]}"} HOME="$fp_home" python3 "$find_plan" "$@" 2>"$tmp/fp_err")"
+  fp_out="$(env ${envs[@]+"${envs[@]}"} HOME="$fp_home" python3 "$find_plan" --repo kendrick/skills "$@" 2>"$tmp/fp_err")"
   fp_status=$?
   set -e
   fp_err="$(cat "$tmp/fp_err")"
 }
 
-fp_expect() { # LABEL STATUS STDOUT
-  [[ "$fp_status" == "$2" && "$fp_out" == "$3" ]] || {
-    echo "find-plan $1: want exit $2 and stdout [$3], got exit $fp_status and stdout [$fp_out], stderr [$fp_err]" >&2
+fp_expect() { # LABEL STATUS STDOUT [STDERR]
+  [[ "$fp_status" == "$2" && "$fp_out" == "$3" && ( $# -lt 4 || "$fp_err" == "$4" ) ]] || {
+    echo "find-plan $1: want exit $2, stdout [$3], stderr [${4-any}]; got exit $fp_status, stdout [$fp_out], stderr [$fp_err]" >&2
     exit 1
   }
 }
+fp_find() { fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" -- --issue "${1:-113}"; }
+fp_sort() { fp_run -- "$@"; }
 
-# 1. The one match is printed.
+# Every way a plan can name this repository makes it planned.
+for own in "Repo: kendrick/skills" "**Repo:** \`kendrick/skills\`" "kendrick/skills#142" \
+  "see https://github.com/kendrick/skills." "**https://github.com/kendrick/skills**" \
+  "Implements kendrick/skills issue #113."; do
+  fp_reset
+  fp_plan 113-a.md "# Plan for #113" "$own"
+  fp_find
+  fp_expect "own repo [$own]" 0 "planned $fp_dir/113-a.md"
+done
 fp_reset
-echo plan >"$fp_dir/113-work-wave.md"
-fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" --
-fp_expect "single match" 0 "$fp_dir/113-work-wave.md"
+fp_plan kendrick-skills-113-a.md "# Plan for #113"
+fp_find
+fp_expect "own repo in the filename" 0 "planned $fp_dir/kendrick-skills-113-a.md"
 
-# 2. A different issue number is no match, and no match is a quiet exit 0.
-mv "$fp_dir/113-work-wave.md" "$fp_dir/114-work-wave.md"
-fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" --
-fp_expect "other issue" 0 ""
-
-# 3. A `.v<digits>.md` draft is superseded, so it never makes the run ambiguous.
+# One plan that names no repository is weak, and a Repo: line makes it planned.
+# Several of them leave the issue unplanned: six #28 plans from other projects
+# once stopped `work-issue 28` as ambiguous (#298).
 fp_reset
-echo plan >"$fp_dir/113-work-wave.md"
-echo draft >"$fp_dir/113-work-wave.v2.md"
-fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" --
-fp_expect "superseded draft" 0 "$fp_dir/113-work-wave.md"
+fp_plan 113-a.md "# Plan for #113"
+fp_find
+fp_expect "weak" 0 "weak $fp_dir/113-a.md"
+fp_plan 113-b.md "# Plan for #113"
+fp_find
+fp_expect "two weak" 0 "unplanned" "weak: $fp_dir/113-a.md"$'\n'"weak: $fp_dir/113-b.md"
+fp_plan 113-b.md "# Plan for #113" "Repo: kendrick/skills"
+fp_find
+fp_expect "planned beside weak" 0 "planned $fp_dir/113-b.md"
+fp_plan 113-a.md "# Plan for #113" "Repo: kendrick/skills"
+fp_find
+fp_expect "two planned" 1 "" "ambiguous: $fp_dir/113-a.md"$'\n'"ambiguous: $fp_dir/113-b.md"
 
-# 4. A plan that names another repo, by shorthand or by URL, belongs to that
-# repo's issue 113.
-echo "see other-owner/other-repo#4" >"$fp_dir/113-other.md"
-echo "https://github.com/other-owner/other-repo" >"$fp_dir/113-url.md"
-fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" --
-fp_expect "other repo" 0 "$fp_dir/113-work-wave.md"
-
-# 5. The substring neighbor: 2113 holds 113 but is not issue 113. This is the
-# case the whole-number lookbehind exists for.
+# Another repository's plan never answers, whichever form names it.
+for other in "Repo: other/repo" "Issue: other/repo#113" "see other/repo#4" "https://github.com/other/repo" \
+  "**https://github.com/other/repo**"; do
+  fp_reset
+  fp_plan 113-a.md "# Plan for #113" "$other"
+  fp_find
+  fp_expect "other repo [$other]" 0 "unplanned" ""
+done
+# Naming both is weak, because either could be the plan's own; a header decides.
 fp_reset
-echo plan >"$fp_dir/113-work-wave.md"
-echo plan >"$fp_dir/2113-x.md"
-fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" --
-fp_expect "longer digit run" 0 "$fp_dir/113-work-wave.md"
+fp_plan 113-a.md "# Plan for #113" "kendrick/skills#142" "other/repo#4"
+fp_find
+fp_expect "both repos" 0 "weak $fp_dir/113-a.md"
+fp_plan 113-a.md "Issue: kendrick/skills#113" "" "other/repo#4"
+fp_find
+fp_expect "both repos with a header" 0 "planned $fp_dir/113-a.md"
+# A header form quoted in the body declares nothing.
+fp_plan 113-a.md "# Plan for #113" "## Format" "Repo: other/repo"
+fp_find
+fp_expect "header below the first section" 0 "weak $fp_dir/113-a.md"
+# Paths and reserved GitHub segments name no repository.
+fp_plan 113-a.md "# Plan for #113" "edit work-issue/SKILL.md" "https://github.com/orgs/kendrick/projects/2" "https://github.com/user-attachments/assets/abc"
+fp_find
+fp_expect "paths and reserved segments" 0 "weak $fp_dir/113-a.md"
 
-# 6. Naming its own repo, in either form, keeps a plan.
+# The number has to stand alone in the filename. `26c9263f` is the suffix that
+# made a plan for #281 answer issue 26. Each text cites the issue it's searched
+# for, so only the filename rule can turn these away.
+for name in plan-26c9263f-6d95.md 2126-x.md v26-x.md; do
+  fp_reset
+  fp_plan "$name" "# #281" "Repo: kendrick/skills" "Follows #26."
+  fp_find 26
+  fp_expect "number inside a token [$name]" 0 "unplanned"
+done
 fp_reset
-printf '%s\n' "kendrick/skills#142" "github.com/kendrick/skills/pull/1" >"$fp_dir/113-own.md"
-fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" --
-fp_expect "own repo" 0 "$fp_dir/113-own.md"
+fp_plan plan-26-x.md "# #26" "Repo: kendrick/skills"
+fp_find 26
+fp_expect "number standing alone" 0 "planned $fp_dir/plan-26-x.md"
+# A filename number the text never cites is no match, and an Issue: line
+# outranks the filename.
+fp_plan plan-26-x.md "# Plan" "Repo: kendrick/skills"
+fp_find 26
+fp_expect "uncited number" 0 "unplanned"
+fp_plan plan-26-x.md "Issue: kendrick/skills#281" "Follows #26."
+fp_find 26
+fp_expect "Issue line outranks the filename" 0 "unplanned"
+fp_find 281
+fp_expect "Issue line finds it" 0 "planned $fp_dir/plan-26-x.md"
 
-# 7. A repo-relative path has the owner/name shape but names no repo. A rule
-# that read it as one would drop every plan.
+# Superseded copies never compete with the plan that replaced them.
 fp_reset
-printf '%s\n' "edit work-issue/SKILL.md" "see docs/plans/x.md" >"$fp_dir/113-paths.md"
-fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" --
-fp_expect "path not repo" 0 "$fp_dir/113-paths.md"
+for name in 113-a.md 113-a.v2.md 113-a.pre-amend.md; do
+  fp_plan "$name" "# Plan for #113" "Repo: kendrick/skills"
+done
+fp_find
+fp_expect "superseded copies" 0 "planned $fp_dir/113-a.md"
 
-# 7a. A URL to this repo that ends a sentence still names this repo. Read with
-# the period, it became `kendrick/skills.` and dropped the plan.
-fp_reset
-echo "see https://github.com/kendrick/skills." >"$fp_dir/113-dot.md"
-fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" --
-fp_expect "trailing period" 0 "$fp_dir/113-dot.md"
-
-# 7a2. A URL wrapped in Markdown emphasis still names its repository. The
-# closing `**` once failed the lookahead, so another repo's plan was kept.
-fp_reset
-echo "Repository: **https://github.com/other/repo**" >"$fp_dir/113-md.md"
-fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" --
-fp_expect "markdown other repo" 0 ""
-fp_reset
-echo "Repository: **https://github.com/kendrick/skills**" >"$fp_dir/113-mdown.md"
-fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" --
-fp_expect "markdown own repo" 0 "$fp_dir/113-mdown.md"
-
-# 7b. GitHub URLs under a reserved first segment (screenshots, boards,
-# settings) name no repository, so they must not drop a plan.
-fp_reset
-printf '%s\n' "https://github.com/user-attachments/assets/abc" "https://github.com/orgs/kendrick/projects/2" "https://github.com/settings/tokens" >"$fp_dir/113-gh.md"
-fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" --
-fp_expect "reserved segment" 0 "$fp_dir/113-gh.md"
-
-# 8. Two survivors refuse: empty stdout, both paths on stderr, sorted.
-fp_reset
-echo plan >"$fp_dir/113-a.md"
-echo plan >"$fp_dir/113-b.md"
-fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" --
-fp_expect "two survivors" 1 ""
-[[ "$fp_err" == "ambiguous: $fp_dir/113-a.md"$'\n'"ambiguous: $fp_dir/113-b.md" ]] || {
-  echo "find-plan two survivors: want two sorted ambiguous: lines, got [$fp_err]" >&2
-  exit 1
-}
-
-# 9. The empty string turns the route off, even over the default directory.
+# The empty string turns the search off, even over the default directory; unset
+# falls back to it; a typo stops the run instead of planning the issue again.
 mkdir -p "$fp_home/.claude/plans"
-echo plan >"$fp_home/.claude/plans/113-a.md"
+printf '%s\n' "# Plan for #113" "Repo: kendrick/skills" >"$fp_home/.claude/plans/113-a.md"
 fp_run WORK_ISSUE_PLAN_DIRS= --
-fp_expect "empty variable" 0 ""
-
-# 10. Unset falls back to ~/.claude/plans, where plan mode saves.
+fp_expect "empty variable" 0 "unplanned"
 fp_run -u WORK_ISSUE_PLAN_DIRS --
-fp_expect "unset variable" 0 "$fp_home/.claude/plans/113-a.md"
-
-# 11. A typo in a set variable stops the run rather than falling through to
-# route 5 in silence, and a bad --issue is a usage error.
+fp_expect "unset variable" 0 "planned $fp_home/.claude/plans/113-a.md"
 fp_run WORK_ISSUE_PLAN_DIRS="/nonexistent-$$" --
-fp_expect "missing directory" 3 ""
-[[ "$fp_err" == "not a directory: /nonexistent-$$" ]] || {
-  echo "find-plan missing directory: want [not a directory: /nonexistent-$$], got [$fp_err]" >&2
-  exit 1
-}
-fp_run WORK_ISSUE_PLAN_DIRS="$fp_dir" -- --issue x --repo kendrick/skills
+fp_expect "missing directory" 3 "" "not a directory: /nonexistent-$$"
+fp_run -- --issue x
 fp_expect "bad issue" 3 ""
+
+# --- find-plan.py --targets: which issue each argument means. ---
+fp_reset
+fp_plan header.md "Issue: kendrick/skills#113" "" "Follows #7 and #8."
+fp_plan 2026-12-09-issue-114-x.md "# #114" "Follows #7, #9, #12."
+fp_plan sole.md "# Work for #115" "More on #115."
+fp_plan several.md "# #116 and #117"
+fp_plan none.md "# Tidy the scripts" "Files: a.py"
+fp_plan foreign.md "# #113" "https://github.com/other/repo"
+fp_sort --targets "$fp_dir/header.md" "$fp_dir/2026-12-09-issue-114-x.md" "$fp_dir/sole.md" "$fp_dir/none.md"
+fp_expect "each way a plan names its issue" 0 "issue 113 $fp_dir/header.md
+issue 114 $fp_dir/2026-12-09-issue-114-x.md
+issue 115 $fp_dir/sole.md
+no-issue $fp_dir/none.md"
+fp_sort --targets 9 "#10" https://github.com/kendrick/skills/issues/11 https://github.com/kendrick/skills/pull/12
+fp_expect "numbers and URLs" 0 "issue 9
+issue 10
+issue 11
+pull 12"
+fp_sort --targets "$fp_dir/several.md"
+fp_expect "several issues" 1 "" "cites several issues (#116, #117), pass the number beside it: $fp_dir/several.md"
+fp_sort --single --targets 117 "$fp_dir/several.md"
+fp_expect "number beside several" 0 "issue 117 $fp_dir/several.md"
+fp_sort --single --targets 113 "$fp_dir/header.md"
+fp_expect "number and its plan" 0 "issue 113 $fp_dir/header.md"
+fp_sort --single --targets 26 "$fp_dir/header.md"
+fp_expect "number and another issue's plan" 1 "" "more than one piece of work: issue 26
+more than one piece of work: issue 113 $fp_dir/header.md"
+fp_sort --targets "$fp_dir/foreign.md"
+fp_expect "another repo's plan" 1 "" "another repository's plan: $fp_dir/foreign.md"
+fp_sort --targets https://github.com/other/repo/issues/5
+fp_expect "another repo's issue" 1 "" "another repository: https://github.com/other/repo/issues/5"
+cp "$fp_dir/header.md" "$fp_dir/header-2.md"
+fp_sort --targets "$fp_dir/header.md" "$fp_dir/header-2.md"
+fp_expect "two plans for one issue" 1 "" "two plans for #113: $fp_dir/header.md and $fp_dir/header-2.md"
+fp_sort --targets "$fp_dir/missing.md"
+fp_expect "missing plan" 3 "" "unreadable: $fp_dir/missing.md"
 
 # --- Every step heading. The resume table, the references, and the README all
 # point at steps by number, so a step folded into its neighbor leaves every one
@@ -1039,8 +1090,8 @@ awk -v h="$stops_header" '
   on { exit }
 ' work-issue/SKILL.md > "$tmp/stops.txt"
 stops_rows="$(wc -l < "$tmp/stops.txt" | tr -d ' ')"
-[[ "$stops_rows" -eq 39 ]] || {
-  echo "Where a Run Stops lists $stops_rows stops, expected 39" >&2
+[[ "$stops_rows" -eq 41 ]] || {
+  echo "Where a Run Stops lists $stops_rows stops, expected 41" >&2
   exit 1
 }
 while IFS= read -r row; do
