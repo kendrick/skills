@@ -25,7 +25,7 @@ If you typed the command and the issue already has a plan, the message ends in "
 - The model started the skill. That includes a request in your own words, such as "work on issue 42".
 - This run drafted the plan, or the plan is only in the conversation.
 - The plan is a weak match, or it came from the plan directory with no plain `Issue: owner/name#N` line. By default, plan mode saves its drafts there too, so a file without that line may be one you never approved.
-- The plan changed after an earlier run copied it. A yes builds the copy, without your edit.
+- The plan changed after an earlier run copied it. A yes builds the copy, without your edit. To build the edit, say no, move the run directory into `closed/`, and type the command again.
 - The isolation choice is open.
 
 `--dry-run` always ends the message in "Go?" and stops there. A `work-wave` lane or a `drive.py` launch that already carries your answer doesn't ask again.

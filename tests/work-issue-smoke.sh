@@ -584,6 +584,8 @@ sa_expect() {
   }
 }
 sa_files=(--plan-file "$sa/plan.md" --copy "$sa/copy.md")
+# Without the way out, a no only brings the same question back on the next run.
+sa_way_out="(to build the edit, say no, move $sa into closed/ beside it, and type the command again)"
 
 sa_expect "typed, planned, settled" 0 "start" \
   --started-by user --plan planned --isolation settled "${sa_files[@]}"
@@ -597,7 +599,7 @@ sa_expect "bold header" 0 "ask: $sa/bold-header.md has no plain \`Issue: owner/n
 # A path the user passed, docs/plans/, or a link in the issue is somebody's choice.
 sa_expect "given, with no header" 0 "start" \
   --started-by user --plan given --isolation settled --plan-file "$sa/no-header.md" --copy "$sa/no-header.md"
-sa_expect "given, then edited" 0 "ask: $sa/edited.md changed after the run copied it to $sa/copy.md, and a yes builds the copy" \
+sa_expect "given, then edited" 0 "ask: $sa/edited.md changed after the run copied it to $sa/copy.md, and a yes builds the copy $sa_way_out" \
   --started-by user --plan given --isolation settled --plan-file "$sa/edited.md" --copy "$sa/copy.md"
 sa_expect "the model started it" 0 "ask: the user did not type the command" \
   --started-by model --plan planned --isolation settled "${sa_files[@]}"
@@ -611,11 +613,15 @@ sa_expect "isolation open" 0 "ask: the isolation choice is open" \
 sa_expect "drafted this run" 0 "ask: this run drafted the plan" \
   --started-by user --plan drafted --isolation settled
 # A dry run leaves a copy behind, and an edit after it would never be built.
-sa_expect "plan edited after the copy" 0 "ask: $sa/edited.md changed after the run copied it to $sa/copy.md, and a yes builds the copy" \
+sa_expect "plan edited after the copy" 0 "ask: $sa/edited.md changed after the run copied it to $sa/copy.md, and a yes builds the copy $sa_way_out" \
   --started-by user --plan planned --isolation settled --plan-file "$sa/edited.md" --copy "$sa/copy.md"
 # The shortened plan still opens the copy, and the copy still holds the deleted task.
-sa_expect "tail deleted after the copy" 0 "ask: $sa/tail-deleted.md changed after the run copied it to $sa/copy.md, and a yes builds the copy" \
+sa_expect "tail deleted after the copy" 0 "ask: $sa/tail-deleted.md changed after the run copied it to $sa/copy.md, and a yes builds the copy $sa_way_out" \
   --started-by user --plan planned --isolation settled --plan-file "$sa/tail-deleted.md" --copy "$sa/copy.md"
+# The table alone may follow the plan's text, so a section past it is plan text too.
+{ cat "$sa/copy.md"; printf '\n## Task 2\n\nBuild more.\n'; } >"$sa/late-copy.md"
+sa_expect "a section after the Waves table" 0 "ask: $sa/plan.md changed after the run copied it to $sa/late-copy.md, and a yes builds the copy $sa_way_out" \
+  --started-by user --plan planned --isolation settled --plan-file "$sa/plan.md" --copy "$sa/late-copy.md"
 # drive.py halts on a dry run that never reaches "Go?", so this outranks a start.
 sa_expect "dry run" 0 "ask: --dry-run shows the question and starts nothing" \
   --started-by user --plan planned --isolation settled "${sa_files[@]}" --dry-run
@@ -625,7 +631,7 @@ sa_expect "dry run under a grant" 0 "ask: --dry-run shows the question and start
 # the edit has to be named here or nowhere.
 for by in user grant; do
   sa_expect "dry run on an edited plan, started by $by" 0 \
-    "ask: --dry-run shows the question and starts nothing; $sa/edited.md changed after the run copied it to $sa/copy.md, and a yes builds the copy" \
+    "ask: --dry-run shows the question and starts nothing; $sa/edited.md changed after the run copied it to $sa/copy.md, and a yes builds the copy $sa_way_out" \
     --started-by "$by" --plan planned --isolation settled --plan-file "$sa/edited.md" --copy "$sa/copy.md" --dry-run
 done
 # A work-wave lane and a drive.py launch have nobody left to answer.

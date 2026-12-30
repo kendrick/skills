@@ -23,6 +23,7 @@ Prints one line, `start` or `ask: <reason>[; <reason>...]`.
 Exit 0 on either answer, 3 on a usage error or a file it cannot read.
 """
 import argparse
+import os
 import re
 import sys
 
@@ -87,10 +88,14 @@ def main():
             # divvy-up appends a `## Waves` table to the copy, so an unedited plan
             # is the copy's opening with only that table, or nothing, after it.
             # A plan edited or cut short after a dry run is not, and starting
-            # would build the old text.
+            # would build the old text. A second heading past the table is plan
+            # text the source no longer holds.
             body, copy = text.rstrip(), read(args.copy)
-            if not (copy.startswith(body) and re.match(rb"\s*(?:## Waves\s|\Z)", copy[len(body):])):
-                reasons.append(f"{args.plan_file} changed after the run copied it to {args.copy}, and a yes builds the copy")
+            if not (copy.startswith(body) and re.match(rb"\s*(?:## Waves\s(?!.*^## )|\Z)", copy[len(body):], re.S | re.M)):
+                reasons.append(
+                    f"{args.plan_file} changed after the run copied it to {args.copy}, and a yes builds the copy "
+                    f"(to build the edit, say no, move {os.path.dirname(args.copy)} into closed/ beside it, and type the command again)"
+                )
         if args.isolation == "ask":
             reasons.append("the isolation choice is open")
     print(f"ask: {'; '.join(reasons)}" if reasons else "start")
