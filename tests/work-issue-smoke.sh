@@ -334,7 +334,14 @@ brief_fills="$(grep -oE '\{\{[A-Z_]+\}\}' work-issue/references/planner-brief.md
 require_text work-issue/SKILL.md "Where \`eli5\` is installed, invoke it by name on \`RUN_DIR/draft-plan.md\`"
 require_text work-issue/SKILL.md "Where it is not, write the TL;DR yourself"
 # Without both deletes, the next run offers a declined plan again: the draft at the recap, or plan.md's Waves table at the confirmation.
-require_text work-issue/SKILL.md "On a no, delete \`RUN_DIR/draft-plan.md\` and \`RUN_DIR/plan.md\`"
+# plan.md goes first: a crash that leaves only plan.md behind reads as a plan that passed its gate.
+require_text work-issue/SKILL.md "On a no, delete \`RUN_DIR/draft-plan.md\` and \`RUN_DIR/plan.md\`, \`plan.md\` first"
+# Without these, a refused, previewed, or unanswered run leaves a review loop that a later plain yes turns on unseen.
+require_text work-issue/SKILL.md "Any phase but 0 jumps there; where \`RUN_DIR/base_sha\` also exists, which only an approved run has, and the invocation carries \`--review-loop\` and no \`--dry-run\`, first write its comment to \`RUN_DIR/review_loop\` and run the gather block again"
+require_text work-issue/SKILL.md "At the same point, and no earlier in Step 0, write the \`--review-loop\` comment to \`RUN_DIR/review_loop\` where the invocation carries the flag."
+require_text work-issue/SKILL.md "Where the invocation carries \`--review-loop\` or \`RUN_DIR/review_loop\` exists, the message also carries"
+refute_text work-issue/SKILL.md "Where \`--review-loop\` is given, write its comment to \`RUN_DIR/review_loop\` too."
+refute_text work-issue/SKILL.md "Where RUN_DIR already exists and the invocation carries \`--review-loop\`"
 # Without this, a no after a crashed yes leaves the declined plan where route 4 finds it.
 require_text work-issue/SKILL.md "Byte-identical to \`RUN_DIR/draft-plan.md\`: this run's own copy, left by a crash after a yes and before the draft was deleted. Delete that copy and go on."
 # Without these, a preview deletes a file from the user's plan directory.
@@ -658,6 +665,21 @@ sa_expect "isolation open" 0 "ask: the isolation choice is open" \
 # The recap's yes is the only approval a drafted plan gets, so it always asks.
 sa_expect "drafted this run" 0 "ask: this run drafted the plan" \
   --started-by user --plan drafted --isolation settled
+# The recap prints the draft's path, so the user can edit the file while "Go?" waits. This runs the check SKILL.md's Yes bullet gives, as written there, because a yes that skips it saves the edit and builds the old text.
+sa_yes="$(grep -F -- '- **Yes.**' work-issue/SKILL.md | grep -oE 'work-issue/scripts/start-or-ask\.py [^`]*' || true)"
+[[ -n "$sa_yes" ]] || { echo "SKILL.md's Yes bullet no longer compares the draft with the copy the run builds" >&2; exit 1; }
+require_text work-issue/SKILL.md "Anything but \`start\` means the draft changed after the recap: build nothing, take it as a change"
+mkdir -p "$sa/run"
+cp "$sa/copy.md" "$sa/run/plan.md"
+sa_yes_case() {
+  local out
+  cp "$sa/$1" "$sa/run/draft-plan.md"
+  out="$(bash -c "${sa_yes//RUN_DIR/$sa/run}")"
+  [[ "$out" == $2 ]] || { echo "the Yes bullet's check on $1 printed: $out" >&2; exit 1; }
+}
+sa_yes_case plan.md "start"
+sa_yes_case edited.md "ask: *changed after the run copied it*"
+sa_yes_case tail-deleted.md "ask: *changed after the run copied it*"
 # A dry run leaves a copy behind, and an edit after it would never be built.
 sa_expect "plan edited after the copy" 0 "ask: $sa/edited.md changed after the run copied it to $sa/copy.md, and a yes builds the copy $sa_way_out" \
   --started-by user --plan planned --isolation settled --plan-file "$sa/edited.md" --copy "$sa/copy.md"
