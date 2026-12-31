@@ -8305,11 +8305,13 @@ require_text _maintenance/work-issue/RATIONALE.md "| 232 | "
 # --- liveness pooling at MERGE_ROWS ---
 # #436: a pool group stops taking merges at the move whose pooled rows would
 # pass MERGE_ROWS, and starts a new group there. No other model here reaches
-# that limit in seconds, and merge-limit.json reaches it four times. It's
+# that limit in seconds, and merge-limit.json does. It's
 # write-order.json with every step but 4 made terminal and Step 4's effect
 # emptied. Its pinned output came from resume_checks.py as it stood before
 # #436. #327 re-pinned it for the redteam_stop_answered key, which moved the
-# printed probe to an answered state on the same 4 row 10 cycle. Pooling past
+# printed probe to an answered state on the same 4 row 10 cycle. #548 re-pinned
+# it for the draft_plan key, which moved all three printed probes. The
+# resume_checks.py from before #436 prints the same new text. Pooling past
 # the limit, or checking the limit only once a group is pooled, prints a
 # different probe on the 4 row 10 cycle.
 merge_dir=tests/fixtures/work-issue/liveness
