@@ -28,12 +28,17 @@ class _Parser(argparse.ArgumentParser):
 
 
 def section(text, heading):
-    body, inside, fence = [], False, None
+    body, inside, fence, width = [], False, None, 0
     for line in text.splitlines():
-        mark = re.match(r"\s*(`{3,}|~{3,})(.*)", line)
+        flat = line.expandtabs(4)
+        # A list item that ends takes its unclosed fence with it.
+        if fence and flat.strip() and len(flat) - len(flat.lstrip()) < width:
+            fence = None
+        # Backticks after a backtick run make it inline code, not a fence.
+        mark = re.match(r"(\s*(?:(?:[-*+]|\d+[.)]) {1,4})*)(`{3,}(?!.*`)|~{3,})(.*)", flat)
         if mark and not fence:
-            fence = mark[1]
-        elif mark and mark[1].startswith(fence) and not mark[2].strip():
+            fence, width = mark[2], len(mark[1]) if mark[1].strip() else 0
+        elif mark and not mark[1].strip() and mark[2].startswith(fence) and not mark[3].strip():
             fence = None
         elif not fence and re.match(r"#{1,2} ", line):
             inside = line.rstrip() == f"## {heading}"

@@ -749,6 +749,21 @@ grep -Fxq -- '- After the fence.' "$rc/out" || { echo "recap.py dropped a choice
 printf '# Plan\n\n## Settled Choices\n\n````\n```\n# x\n```\n````\n\n- After the nested fence.\n\n## Choices to Confirm\n\nNone.\n' >"$rc/nested.md"
 rc_run 0 --draft "$rc/nested.md" --branch issue-42
 grep -Fxq -- '- After the nested fence.' "$rc/out" || { echo "recap.py dropped a choice below a nested fence" >&2; exit 1; }
+# A fence can open on a list item's own line. If `section()` misses that opening
+# fence, it takes the item's closing fence for an opening one, and the next
+# block's `# x` becomes a heading that cuts off the choice below.
+printf '# Plan\n\n## Settled Choices\n\nNone.\n\n## Choices to Confirm\n\n- ```\n  code\n  ```\n\n```\n# x\n```\n\n- After the list fence?\n\n## Task 1\n\n- not a choice\n' >"$rc/list-fence.md"
+rc_run 0 --draft "$rc/list-fence.md" --branch issue-42
+sed -n '/^Choices to confirm/,/^On yes/p' "$rc/out" >"$rc/list-fence.out"
+printf 'Choices to confirm, where a yes takes the default:\n\n- ```\n  code\n  ```\n\n```\n# x\n```\n\n- After the list fence?\n\n' >"$rc/list-fence.want"
+tail -1 "$rc/out" >>"$rc/list-fence.want"
+diff "$rc/list-fence.want" "$rc/list-fence.out" >&2 || { echo "recap.py misread a fence on a list item's line" >&2; exit 1; }
+# Markdown ends an unclosed fence where its list item ends. If `section()` keeps
+# that fence open, the next block's opening fence closes it, and `# x` cuts off
+# the choice below.
+printf '# Plan\n\n## Settled Choices\n\nNone.\n\n## Choices to Confirm\n\n- ```\n  code\n\n```\n# x\n```\n\n- After the unclosed fence?\n' >"$rc/unclosed.md"
+rc_run 0 --draft "$rc/unclosed.md" --branch issue-42
+grep -Fxq -- '- After the unclosed fence?' "$rc/out" || { echo "recap.py dropped a choice below an unclosed list fence" >&2; exit 1; }
 rc_run 3 --draft "$rc/gone.md" --branch issue-42
 rc_run 3 --draft "$rc/draft.md" --branch main
 
