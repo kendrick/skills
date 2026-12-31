@@ -311,6 +311,10 @@ require_text "$skill" "An \`issue-N/\` for an N in ISSUES is a lane already star
 require_text "$skill" "copy the repaired file over \`WAVE_DIR/plans/issue-<N>.md\`, then run \`--extract\` again"
 # Without the cmp, that same copy would bless an edit the wave never read.
 require_text "$skill" "On exit 1, somebody else edited the plan after the wave read it: repair nothing and take Step 3's restart now."
+# Step 3 compares a started lane's plan with the run's copy, so a repair made only in the run's copy asks about an edit nobody made.
+require_text "$skill" "- On exit 0, copy the repaired file over PLAN[N] first, then over the wave's copy."
+# Copied over regardless, the repair would overwrite the user's own edit.
+require_text "$skill" "- On exit 1, somebody edited PLAN[N] after the run copied it: leave PLAN[N] as it is, and Step 3 asks about that edit."
 # Passing the wave's copy as --lane would hide every edit made since the wave read the plan.
 require_text "$skill" "a copy compared with itself always matches"
 # Left in place, the old order.md brings Step 0's resume probe straight back to Step 3 with the stale proof. The start-or-ask.py cases run the command line itself.
@@ -372,6 +376,10 @@ require_text "$brief" "In the repoll phase, run the publish-phase line above unc
 require_text "$brief" "- \`{{PHASE}}\` — \`build\` at Step 4, \`publish\` at Step 7, \`repoll\` at Step 8's re-poll."
 # A failed gh check writes no gate record, so resume runs it again rather than reading a record that says none.
 require_text "$skill" "the wave stops with no gate record for that report"
+
+# A wave with nothing open starts from the typed command, so a lane told the user was asked would be told something false.
+require_text "$brief" "work-issue's Step 0 confirmation has been answered for this wave, by the user's yes or by the command they typed."
+refute_text "$brief" "has been put to the user"
 
 # A lane that ends its turn with background workers running hands back a wave nobody gated, as issue-165's lane did in #198.
 require_text "$brief" "Do not end your turn while any worker or repair dispatch you made is outstanding."
@@ -2665,6 +2673,23 @@ so_expect "a repair interrupted before its copy" 0 "restart: $tmp/so-7.md is not
 cp "$tmp/so-7.md" "$so/plans/issue-7.md"
 [[ "$(work-wave/scripts/check-footprints.py --extract "$tmp/so-7.md")" == "src/a.py" ]]
 so_expect "a repaired plan copied back" 0 "start" "${so_7[@]}" "${so_8[@]}"
+# A started lane is repaired in its run's copy, and its plan follows.
+cp "$tmp/so-7.md" "$tmp/so-fixed.md"
+printf '# Plan\n\nIssue: you/app#7\n\n## Task 1\n\nFiles: the src a file (new thing)\n' >"$tmp/so-broken.md"
+git -C "$so_repo" branch issue-7
+mkdir -p "$so_run"
+cp "$tmp/so-broken.md" "$tmp/so-7.md"
+cp "$tmp/so-broken.md" "$so/plans/issue-7.md"
+cp "$tmp/so-fixed.md" "$so_run/plan.md"
+cp "$tmp/so-fixed.md" "$tmp/so-7.md"
+so_expect "a started lane's repair interrupted before the wave's copy" 0 "restart: $so_run/plan.md is not the plan the wave read for issue-7" "${so_7[@]}" "${so_8[@]}"
+cp "$tmp/so-fixed.md" "$so/plans/issue-7.md"
+so_expect "a started lane's repair copied to its plan" 0 "start" "${so_7[@]}" "${so_8[@]}"
+{ cat "$tmp/so-broken.md"; printf '\nAlso drop the cache.\n'; } >"$tmp/so-7.md"
+so_expect "a started lane's repair beside somebody's edit" 0 "ask: $tmp/so-7.md changed after issue-7's run copied it, and that run builds the copy" "${so_7[@]}" "${so_8[@]}"
+cp "$tmp/so-fixed.md" "$tmp/so-7.md"
+rm -r "$so_run"
+git -C "$so_repo" branch -q -D issue-7
 # An edit the wave never read has to show in the cmp that Step 1 runs first.
 printf '\nAlso drop the cache.\n' >>"$tmp/so-7.md"
 if cmp -s "$tmp/so-7.md" "$so/plans/issue-7.md"; then

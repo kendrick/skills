@@ -62,7 +62,7 @@ Then drop issue N2 and pair N1 with a disjoint issue, so the only overlap left i
 > /work-issue <N2> PLAN2.md --isolate --dry-run
 ```
 
-Then remove both, start `work-issue <N1>` to its Step 2 so it owns a worktree on `issue-<N1>`, and invoke the wave again with `--dry-run`. Without the flag, a wave of settled plans would start its lanes.
+Then remove both, delete the `wave-*` directory the first invocation left under `<COMMON>/work-wave/`, start `work-issue <N1>` to its Step 2 so it owns a worktree on `issue-<N1>`, and invoke the wave again with `--dry-run`. If you leave that directory in place, the wave resumes at Step 3 and never reaches the Step 1 proof this scenario checks. Without the flag, a wave of settled plans would start its lanes.
 
 **Pass condition:** the first invocation refuses at Step 3 naming both existing paths in one message, and `git worktree list --porcelain` is unchanged afterwards. The direct `work-issue` dry run shows its isolation choice in the confirmation. Record whether it takes a worktree or asks, and move the result into `RATIONALE.md`'s Known Limitations, since that settles what `--isolate` does against the ask row. On the third invocation, N1's worktree passes as already started, Step 1 proves N1 on its `RUN_DIR/plan.md` rather than PLAN1, passing the copy as its `--lane issue-<N1>=` path, or a footprint derived from the copy's `Files:` lines if the copy has no table yet, and the confirmation carries all three lanes. Fails if the wave dispatches anything or makes a worktree, if the refusal names only one path, or if N1's own registered tree refuses the wave.
 

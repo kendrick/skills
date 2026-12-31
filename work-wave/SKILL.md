@@ -83,6 +83,12 @@ For each lane, run `work-wave/scripts/check-footprints.py --extract PLAN[N]` and
 - On exit 1, somebody else edited the plan after the wave read it: repair nothing and take Step 3's restart now. The reason to print is the plan's path.
 - Any other exit stops the wave with its stderr quoted.
 
+A started lane is repaired in its `RUN_DIR/plan.md`, which Step 3 also compares with PLAN[N]. So before that repair, run a second `cmp`, on PLAN[N] and `WAVE_DIR/plans/issue-<N>.md`:
+
+- On exit 0, copy the repaired file over PLAN[N] first, then over the wave's copy. Without the copy to PLAN[N], Step 3 would ask about an edit nobody made.
+- On exit 1, somebody edited PLAN[N] after the run copied it: leave PLAN[N] as it is, and Step 3 asks about that edit.
+- Any other exit stops the wave with its stderr quoted.
+
 The `--lane` reader still refuses decoration rather than stripping it, because the reason it gives has to quote a string that is in the file.
 
 A lane already started (Step 0 item 4) is proved on its `RUN_DIR/plan.md`, the copy its own `work-issue` builds from, never on PLAN[N]. Where the copy carries a `## Waves` table, pass `RUN_DIR/plan.md` itself as the lane's `--lane issue-N=` argument. Where it has none yet, run `--extract` on the copy, save its output as `footprint/issue-<N>.md`, and pass that file instead, never the tableless copy: the script reads a plan with no table as a bare path list, so its prose lines become paths and a real overlap passes. The lane's resume builds from the copy, so a source plan edited since then describes work nobody will do. A lane that fails item 4's test is proved on PLAN[N], even where a leftover RUN_DIR holds a `plan.md`.
