@@ -2038,8 +2038,8 @@ def g_run_dir(ctx):
 
 @gatherer("draft_plan")
 def g_draft_plan(ctx):
-    """A plan this run drafted that nobody has answered yet. Step 0 deletes the
-    file on a yes and on a no, so its presence alone says the recap is owed."""
+    """Whether this run's drafted plan is on disk. The recap is owed only while
+    `base_sha` is absent, since a run approved earlier can still hold a draft."""
     return ctx.path("draft-plan.md").is_file()
 
 

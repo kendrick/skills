@@ -3838,8 +3838,9 @@ for terminal_bundle in "$bundles_dir/merged.json" "$tmp/bundle-closed.json"; do
     echo "phase on a $terminal_state bundle with no SINCE should print row 1's line, ${terminal_want/MERGED/$terminal_state}, got: $terminal_got" >&2; exit 1; }
 done
 
-# draft_plan alone says a drafted plan still waits for its answer, so a read of
-# any other path sends that draft to closed/ or runs it unapproved.
+# Before base_sha exists, only draft_plan says a drafted plan still waits for
+# its answer, so a read of any other path sends that draft to closed/ or runs it
+# unapproved.
 dp="$(new_run draft)"
 expect_field "with no draft-plan.md" draft_plan false "$dp" "$lab_repo"
 printf '# Plan\n' >"$dp/draft-plan.md"
