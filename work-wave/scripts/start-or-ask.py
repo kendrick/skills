@@ -15,29 +15,41 @@ Prints one line:
   restart: <reason>[; ...]    a plan changed after the wave read it, so the
                               footprints and couplings describe another plan
 
+A lane is started when its work-issue run's plan.md exists and either holds a
+`## Waves` heading or the branch issue-N exists, locally or on origin. The
+repository is the one WAVE_DIR sits in, <COMMON>/work-wave/wave-<WAVE_ID>.
+
 WAVE_DIR/plans/issue-N.md is the wave's copy of the file Step 1 proved lane N
-on: the plan.md of the lane's own work-issue run where one had started, else
-the lane's plan. A lane with a run restarts the wave when the run's plan.md is
-not the wave's copy, and asks when the lane's plan is not the run's plan.md. A
-lane with no run restarts it when the lane's plan is not the wave's copy.
+on: the run's plan.md where the lane was started, else the lane's plan. A
+started lane restarts the wave when the run's plan.md is not the wave's copy,
+and asks when the lane's plan is not the run's plan.md. Any other lane restarts
+it when the lane's plan is not the wave's copy.
 
 A pair counts as an open choice while its Answer cell reads `unclear`, in any
 case, even once its Resolution is settled. A wave interrupted between the two
 would otherwise resume as one with nothing left to ask.
 
 Exit 0 on any answer, 3 on a usage error, a file it cannot read, --lane flags
-that don't match the wave's lanes, or a coupling.md with fewer rows than the
-wave has pairs of lanes. Stdlib only.
+that don't match the wave's lanes, a branch lookup git could not answer, or a
+coupling.md with fewer rows than the wave has pairs of lanes. Stdlib only.
 """
 import argparse
 import importlib.util
 import re
+import subprocess
 import sys
 from pathlib import Path
 
-_spec = importlib.util.spec_from_file_location("wave_state", Path(__file__).with_name("wave-state.py"))
-ws = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(ws)
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), Path(__file__).with_name(f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ws = load("wave-state")
+trees = load("check-worktrees")
 
 # Vendored verbatim from work-issue/scripts/start-or-ask.py. Upstream is
 # authoritative: fix a bug there first, then re-copy. Vendored 2026-12-30.
@@ -48,6 +60,9 @@ ISSUE_LINE = re.compile(rb"^Issue:\s*\S+/\S+#[1-9][0-9]*\s*$", re.M)
 # ---------------------------------------------------------------------------
 # end vendored
 
+# work-issue's has_waves reading, indent included: a stricter match here would
+# call a run abandoned that its own work-issue goes on with.
+WAVES = re.compile(rb"^[ \t\r\f\v]*## Waves[ \t\r\f\v]*$", re.M)
 LANE = re.compile(r"issue-([1-9][0-9]*)=(given|planned|weak):(.+)")
 
 
@@ -85,6 +100,25 @@ def same_plan(text, copy):
     return True
 
 
+def has_branch(common, branch):
+    """Whether the branch exists locally or on origin. Exits 3 where git can't say."""
+    for no, args in (
+        (1, ("show-ref", "--verify", "--quiet", f"refs/heads/{branch}")),
+        (2, ("ls-remote", "--exit-code", "--heads", "origin", branch)),
+    ):
+        try:
+            # --git-dir, because a plain -C would climb to whatever repository
+            # encloses a WAVE_DIR that isn't in one.
+            done = trees.run_git(common, "--git-dir=.", *args)
+        except (OSError, subprocess.TimeoutExpired) as err:
+            fail(f"git {' '.join(args)}: {err}")
+        if done.returncode == 0:
+            return True
+        if done.returncode != no:
+            fail(trees.git_failure(args, done))
+    return False
+
+
 def rows(wave_dir, name, header):
     try:
         return ws.table_rows(read(wave_dir / name).decode("utf-8", "replace"), header, name)
@@ -114,13 +148,16 @@ def main():
     restart, ask = [], []
     for n, (found, path) in sorted(lanes.items()):
         text, proved = read(path), read(wave_dir / "plans" / f"issue-{n}.md")
-        started = wave_dir.parent.parent / "work-issue" / f"issue-{n}" / "plan.md"
-        if started.is_file():
-            # The run builds its own copy. A run that began after the wave read its
-            # plans may have copied an edited one, which the proof never covered.
-            copy = read(started)
+        common = wave_dir.parent.parent
+        run_plan = common / "work-issue" / f"issue-{n}" / "plan.md"
+        copy = read(run_plan) if run_plan.is_file() else None
+        # With neither a table nor a branch, work-issue moves the run to closed/ and
+        # starts over from the lane's plan, so the run's copy is never built.
+        if copy is not None and (WAVES.search(copy) or has_branch(common, f"issue-{n}")):
+            # A run that began after the wave read its plans may have copied an
+            # edited one, which the proof never covered.
             if not same_plan(proved, copy):
-                restart.append(f"{started} is not the plan the wave read for issue-{n}")
+                restart.append(f"{run_plan} is not the plan the wave read for issue-{n}")
             if not same_plan(text, copy):
                 ask.append(f"{path} changed after issue-{n}'s run copied it, and that run builds the copy")
         elif proved != text:

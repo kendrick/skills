@@ -4,9 +4,9 @@ The smoke test (`bash tests/work-wave-smoke.sh`) pins the artifact: files presen
 
 **Scenarios are unrun until somebody runs them.** This file names the setup and the pass condition. It records no result until a human has actually executed one.
 
-Run them on a sandbox repo, never on a client repo. Scenarios 1 through 7 dispatch no lane. Every scenario from 8 on dispatches at least two `opus` lanes, and every one from 9 on can push branches and open pull requests.
+Run them on a sandbox repo, never on a client repo. Scenarios 1 through 7 dispatch no lane, and neither does Scenario 19. Scenarios 8 through 18 each dispatch at least two `opus` lanes, and 9 through 18 can push branches and open pull requests.
 
-A wave whose plans are all settled, with no choice open, starts as soon as you type it. From Scenario 8 on, that is what the setup wants: type the command only when you're ready for the lanes to run. If the message ends in "Go?" instead, answer yes unless the scenario says otherwise.
+A wave whose plans are all settled, with no choice open, starts as soon as you type it. In Scenarios 8 through 18, that is what the setup wants: type the command only when you're ready for the lanes to run. If the message ends in "Go?" instead, answer yes unless the scenario says otherwise.
 
 Four scenarios settle a question the design left to a live run. Scenario 4 tests what `--isolate` does against the ask row, and Scenario 6 re-checks the build-only resume at Step 5. Scenario 9 follows a fact into a sibling's worker prompt, and Scenario 10 replays the schema coupling #113 lost.
 
@@ -239,6 +239,24 @@ Answer no. Then name N2's plan in the arguments, which settles the match without
 This second command dispatches both lanes.
 
 **Pass condition:** both runs make a two-lane wave, `wave-<N1>-<N2>`, and name `LOOSE.md` as set aside with `divvy-up` and its path as the command to run after the wave merges. The first message ends in "Go?", gives N2's weak match as the reason, and dispatches nothing. The second ends in "Starting." and goes on to Step 4 without waiting. The final report names `LOOSE.md` and its command again. Fails if the first run starts, if the second waits, if `LOOSE.md` becomes a lane or refuses the wave, or if either message leaves it out.
+
+### 19. An Edited Plan Restarts the Wave
+
+**Setup:** two sandbox issues with disjoint, uncoupled plans, and no `work-issue` run or `issue-<N>` branch for either. Pass both plans by path, so neither match is weak. Record `git worktree list --porcelain`, `git branch -a`, and `ls <COMMON>/work-issue/`.
+
+**Commands:**
+
+```
+> /work-wave PLAN1.md PLAN2.md --dry-run
+```
+
+Save copies of `WAVE_DIR/footprint/issue-<N1>.md` and `WAVE_DIR/plans/issue-<N1>.md`. Then edit `PLAN1.md` so a task owns one more path, one that `PLAN2.md` doesn't own, and type the same command again:
+
+```
+> /work-wave PLAN1.md PLAN2.md --dry-run
+```
+
+**Pass condition:** the second run prints a `restart:` reason naming `PLAN1.md` before it asks anything or shows the Step 3 message, then goes back through Steps 0 to 2. Afterwards `WAVE_DIR/plans/issue-<N1>.md` matches the edited `PLAN1.md`, `footprint/issue-<N1>.md` and the message's footprint count include the new path, and the message ends in "Go?" with `--dry-run` as the reason. `<COMMON>/work-wave/restarted-<N1>-<N2>` doesn't exist, and the three recorded listings are unchanged. Fails if the second message shows the old footprint, if a coupling question about the old plan reaches the user, if the run stops at the restart without going through Step 0 again, if it restarts more than once, or if it dispatches a lane.
 
 ## What These Evals Do Not Cover
 
