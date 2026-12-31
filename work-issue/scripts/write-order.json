@@ -439,13 +439,32 @@
         {"step": 0, "subpath": "branch", "op": "branch",
          "resume": {"phase": "0", "row": 4}, "cite": "resume.md row 4: no branch, no RUN_DIR"},
         {"step": 0, "subpath": "issue.md", "op": "write", "path": "issue.md", "content": "# Issue 1\n",
-         "resume": {"phase": "0", "row": 6}, "cite": "resume.md row 6: branch exists, no plan.md, so no ## Waves"},
+         "resume": {"phase": "0", "row": 6}, "cite": "resume.md row 6: branch exists, no RUN_DIR, so nothing to move and Step 0 runs from item 2"},
         {"step": 0, "subpath": "plan.md", "op": "write", "path": "plan.md", "content": "# Plan\n",
-         "resume": {"phase": "0", "row": 6}, "cite": "resume.md row 6: Step 0 at the plan gate"},
+         "resume": {"phase": "0", "row": 6}, "cite": "resume.md row 6: plan.md is missing, so RUN_DIR goes to closed/ and Step 0 runs from item 2"},
         {"step": 0, "subpath": "plan.md", "op": "write", "path": "plan.md", "content": "# Plan\n\n## Waves\n\n| Wave | Task | Files owned | Model | Done when | Constraints |\n|---|---|---|---|---|---|\n| 0 | alpha | a.py | sonnet | a.py exists | |\n",
-         "resume": {"phase": "0", "row": 6}, "cite": "resume.md row 6: plan.md has no ## Waves"}
+         "resume": {"phase": "0", "row": 6}, "cite": "resume.md row 6: plan.md is there with no ## Waves, so Step 0 at the plan gate"}
       ],
       "end": {"phase": "1", "row": 7}, "end_cite": "resume.md row 7: ## Waves present, no base_sha, so Step 1"
+    },
+    {
+      "name": "draft-kept",
+      "about": "A run approved before Step 0 deleted the draft on a yes, so draft-plan.md is still on disk through Step 1 and the build.",
+      "run_dir": "issue-1",
+      "probe": {"issue": 1},
+      "entries": [
+        {"step": 0, "subpath": "draft-plan.md", "op": "write", "path": "draft-plan.md", "content": "# Draft plan\n",
+         "resume": {"phase": "0", "row": 4}, "cite": "resume.md row 4: no branch, no RUN_DIR"},
+        {"step": 0, "subpath": "plan.md", "op": "write", "path": "plan.md", "content": "# Plan\n\n## Waves\n\n| Wave | Task | Files owned | Model | Done when | Constraints |\n|---|---|---|---|---|---|\n| 0 | alpha | a.py | sonnet | a.py exists | |\n",
+         "resume": {"phase": "0", "row": 5}, "cite": "resume.md row 5, draft leg: draft-plan.md is there and base_sha is not, so the recap is owed"},
+        {"step": 1, "subpath": "branch", "op": "branch",
+         "resume": {"phase": "0", "row": 5}, "cite": "resume.md row 5, draft leg: no base_sha, so nothing proves the approval and nothing is built, and the recap shows again"},
+        {"step": 1, "subpath": "base_sha", "op": "write", "path": "base_sha", "content": "{merge_base}\n",
+         "resume": {"phase": "0", "row": 5}, "cite": "resume.md row 5, draft leg: with or without a branch, no base_sha means the recap shows again"},
+        {"step": 1, "subpath": "baseline.txt", "op": "write", "path": "baseline.txt", "content": "exit: 0\nok\n",
+         "resume": {"phase": "1", "row": 7}, "cite": "resume.md row 7: base_sha proves the approval, so the draft is a leftover, and baseline.txt is missing"}
+      ],
+      "end": {"phase": "2", "row": 7}, "end_cite": "resume.md row 7: draft-plan.md is still on disk beside base_sha, and alpha has no report, so Step 2 at wave 0"
     },
     {
       "name": "adopted",

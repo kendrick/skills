@@ -1221,7 +1221,7 @@ def null_fields(probe):
     """The fields `phase_of`'s generic null check stops on, in table order.
 
     A module-level function so `resume_checks.py invariants` and `liveness`
-    can stub it out: it reads all 42 fields, and their search splits on every
+    can stub it out: it reads every field, and their search splits on every
     field `phase_of` tests."""
     return [
         name
@@ -1372,8 +1372,10 @@ def phase_of(probe):
             return "0", "row 4: no branch anywhere and no run dir, so this issue is fresh"
         # Ahead of every read of the Waves table, branch or no branch: the
         # recap's shape line comes from divvy-up, so plan.md already holds a
-        # table nobody approved, and row 7 would build it.
-        if flag(probe, "run_dir") and flag(probe, "draft_plan"):
+        # table nobody approved, and row 7 would build it. base_sha ends the wait:
+        # Step 1 is its first writer and runs only after a yes, and a run approved
+        # before Step 0 deleted the draft on a yes still has one beside its reports.
+        if flag(probe, "run_dir") and flag(probe, "draft_plan") and not flag(probe, "base_sha"):
             return "0", "row 5: a drafted plan is waiting for an answer; resume at the recap"
         if flag(probe, "run_dir") and not branch_anywhere:
             # Step 0 writes plan.md's Waves table before Step 1 makes the branch,
@@ -1383,7 +1385,12 @@ def phase_of(probe):
                 return "0", "row 5: the gate ran but Step 1 never created the branch; resume at the confirmation, then Step 1"
             return "0", "row 5: a run dir with no branch anywhere; move it to closed/ first"
         if branch_anywhere and not flag(probe, "has_waves"):
-            return "0", "row 6: the branch exists but plan.md has no ## Waves table; resume at the plan gate"
+            return (
+                "0",
+                "row 6: the branch exists but plan.md has no ## Waves table; resume at the plan "
+                "gate, or, where plan.md is missing, move the run dir to closed/ and run Step 0 "
+                "from item 2",
+            )
         # Step 1 ends by writing base_sha and baseline.txt, and every later gate
         # reads them. A run that stopped inside Step 1 has the branch and the Waves
         # table and none of the reports, which used to read as "resume at wave 0"

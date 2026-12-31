@@ -123,6 +123,10 @@ require_file tests/fixtures/work-issue/probes/row-05-draft.json
 # The same draft where somebody made or pushed issue-N before the answer.
 require_file tests/fixtures/work-issue/probes/row-05-draft-branch-local.json
 require_file tests/fixtures/work-issue/probes/row-05-draft-branch-remote.json
+# A draft left on disk after its approval, built and with an open pull request:
+# base_sha says the plan was approved, so the run keeps its own row.
+require_file tests/fixtures/work-issue/probes/row-08-draft-approved.json
+require_file tests/fixtures/work-issue/probes/row-14-draft-approved.json
 # An all-queued round with everything answered and published: done, waiting
 # on the reviewer, since a queue-only round pushes nothing and SINCE stays.
 require_file tests/fixtures/work-issue/probes/row-18-answered.json
@@ -318,6 +322,14 @@ require_text _maintenance/work-issue/RATIONALE.md "| Plan mode as a planner | Ro
 require_text work-issue/SKILL.md "work-issue/scripts/recap.py --draft RUN_DIR/draft-plan.md"
 # Without the brief, the planner never hears which sections recap.py reads, or that it must stop once the plan is saved.
 require_text work-issue/SKILL.md "references/planner-brief.md"
+# A placeholder the Planner bullet leaves out reaches the planner as a literal {{NAME}}, so the bullet and the brief have to name the same set.
+planner_fills="$(grep -F -- '- **Planner.** Fill' work-issue/SKILL.md | grep -oE '\{\{[A-Z_]+\}\}' | sort -u || true)"
+brief_fills="$(grep -oE '\{\{[A-Z_]+\}\}' work-issue/references/planner-brief.md | sort -u || true)"
+[[ -n "$brief_fills" && "$planner_fills" == "$brief_fills" ]] || {
+  echo "SKILL.md's Planner bullet and planner-brief.md name different placeholders:" >&2
+  diff <(echo "$planner_fills") <(echo "$brief_fills") >&2 || true
+  exit 1
+}
 # Without the first line, an installed eli5 goes unused; without the second, a missing one leaves the recap with no TL;DR.
 require_text work-issue/SKILL.md "Where \`eli5\` is installed, invoke it by name on \`RUN_DIR/draft-plan.md\`"
 require_text work-issue/SKILL.md "Where it is not, write the TL;DR yourself"
@@ -328,6 +340,15 @@ require_text work-issue/SKILL.md "Byte-identical to \`RUN_DIR/draft-plan.md\`: t
 # Without these, a preview deletes a file from the user's plan directory.
 require_text work-issue/SKILL.md "Under \`--dry-run\`, leave the copy in place and go on"
 require_text work-issue/references/resume.md "Under \`--dry-run\`, the Name check leaves a byte-identical copy in the plan directory"
+# Without these, a preview with another plan moves the waiting draft to closed/, and its recap never comes back.
+require_text work-issue/references/resume.md "Under \`--dry-run\`, move nothing and leave RUN_DIR as it is"
+require_text work-issue/references/resume.md "\"A drafted plan is waiting at \`RUN_DIR/draft-plan.md\`; without \`--dry-run\`, this run moves it to \`closed/\` and starts on <the other plan>.\""
+require_text work-issue/SKILL.md "where a plan the user typed or a route found outranks that draft, the message in resume.md's draft leg, with nothing moved"
+# Without base_sha in the rule, a run approved with its draft still on disk is asked for its plan again after it was built.
+require_text work-issue/references/resume.md "\`RUN_DIR/base_sha\` is the proof of approval"
+# Without these, \`work-issue N\` after a no can't draft a new plan while an issue-N branch exists, or an old base_sha makes the new draft read as approved.
+require_text work-issue/references/resume.md "Moving RUN_DIR takes any old \`base_sha\` with it, which would otherwise make the new draft read as approved."
+require_text work-issue/SKILL.md "Where the reason is row 6's and \`RUN_DIR/plan.md\` is missing, move RUN_DIR to \`closed/\` and continue from item 2"
 # Without these, a lane that has a plan is told to go and write one.
 require_text work-issue/SKILL.md "With one it refuses with \"A drafted plan is waiting at \`RUN_DIR/draft-plan.md\`; answer it with \`work-issue N\`, then run this again.\""
 require_text work-issue/references/resume.md "refuse with \"A drafted plan is waiting at \`RUN_DIR/draft-plan.md\`; answer it with \`work-issue N\`, then run this again.\""
@@ -355,7 +376,7 @@ require_text work-issue/SKILL.md "\"move it or pass a plan path, then \`work-iss
 require_text _maintenance/work-issue/RATIONALE.md "| 179 | The draft lives in \`RUN_DIR/draft-plan.md\`"
 require_text work-issue/SKILL.md "\"Plan declined and deleted; \`work-issue N\` drafts a new one.\""
 # --dry-run previews and must not draft (row 178). drive.py's grant step is a dry run on a wrapped launch, so it halts on an unplanned issue, never plans.
-require_text work-issue/SKILL.md "| \`--dry-run\` on a direct invocation where every PLAN route missed | 0 |"
+require_text work-issue/SKILL.md "| \`--dry-run\` on a direct invocation where every PLAN route missed, or where a route hit while a draft waits | 0 |"
 require_text work-issue/SKILL.md "\"--dry-run drafts no plan; \`work-issue N\` without it plans the issue.\""
 require_text work-issue/SKILL.md "A \`drive.py\` launch is wrapped, because the driver launches a headless agent the user isn't talking to, so it never plans"
 require_text _maintenance/work-issue/RATIONALE.md "| 178 | \`--dry-run\` drafts no plan."
@@ -2366,8 +2387,8 @@ refute_text work-issue/scripts/run-state.py "codex-review-state"
 probes_dir=tests/fixtures/work-issue/probes
 declare -a probe_cases=(
   "row-01:done" "row-01-queued:stop" "row-02:wait" "row-03:stop" "row-04:0" "row-05:0" "row-05-gated:0" "row-05-draft:0" "row-05-draft-branch-local:0" "row-05-draft-branch-remote:0" "row-06:0"
-  "row-07:2" "row-07-isolation-incomplete:1" "row-07-committed-unreported:stop" "row-07-committed-unreported-herdr:stop" "row-07-herdr-absent:2" "row-21:wait" "row-08:3" "row-09:3" "row-10:4" "row-11:4" "row-11-trigger-unrecorded:4" "row-12:5" "row-13:5"
-  "row-14:6" "row-15:6" "row-16:7" "row-17:8" "row-17-queued:8" "row-17-postpush:8" "row-17-pushed-item1-pending:8" "row-17-pushed-item1-findings:8" "row-17-pushed-refire-findings:8" "row-17-pushed-refire-pending:8" "row-17-item1-redteam-repaired:8" "row-17-item1-redteam-refire:8" "row-10-item1-failed-conflict:4" "row-10-item1-failed-rebase:4"
+  "row-07:2" "row-07-isolation-incomplete:1" "row-07-committed-unreported:stop" "row-07-committed-unreported-herdr:stop" "row-07-herdr-absent:2" "row-21:wait" "row-08:3" "row-08-draft-approved:3" "row-09:3" "row-10:4" "row-11:4" "row-11-trigger-unrecorded:4" "row-12:5" "row-13:5"
+  "row-14:6" "row-14-draft-approved:6" "row-15:6" "row-16:7" "row-17:8" "row-17-queued:8" "row-17-postpush:8" "row-17-pushed-item1-pending:8" "row-17-pushed-item1-findings:8" "row-17-pushed-refire-findings:8" "row-17-pushed-refire-pending:8" "row-17-item1-redteam-repaired:8" "row-17-item1-redteam-refire:8" "row-10-item1-failed-conflict:4" "row-10-item1-failed-rebase:4"
   "row-10-repair-unverified:4" "row-10-repair-needed:4" "row-10-failed-twice:stop" "row-10-failed-twice-answered:4" "row-13-prepr-repair-clean:5" "row-16-earlier-queued:8" "row-17-review-repair-unpushed:8" "row-17-deferred-owed:8" "row-17-worker-queue:8" "row-18-answered:done" "row-18:done"
   "row-17-repair-advisory-only:8" "row-17-repair-blocking:8" "row-17-repair-blocking-settled:8" "row-17-repair-diff-trigger:8"
   "row-10-over-budget:stop" "row-11-over-budget:stop" "row-16-over-budget:stop" "row-16-over-budget-queued:8" "row-17-over-budget:8" "row-17-over-budget-pushed:stop"
@@ -2466,6 +2487,12 @@ grep -Fq "resume at the confirmation" <<<"$(python3 "$run_state" phase --probe "
 }
 grep -Fq "move it to closed/" <<<"$(python3 "$run_state" phase --probe "$probes_dir/row-05.json")" || {
   echo "row-05.json should still archive a run dir with no Waves table" >&2
+  exit 1
+}
+# Without the second reading, a no beside an issue-N branch leaves a run dir
+# with no plan.md, and every later run stops at a plan gate with no file to read.
+grep -Fq "resume at the plan gate, or, where plan.md is missing, move the run dir to closed/ and run Step 0 from item 2" <<<"$(python3 "$run_state" phase --probe "$probes_dir/row-06.json")" || {
+  echo "row-06.json's reason should name both readings, plan.md present and plan.md missing" >&2
   exit 1
 }
 
