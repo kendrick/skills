@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find issue N's plan, or sort work-issue's arguments into issues and plans.
 
-    find-plan.py --repo OWNER/NAME --issue N
+    find-plan.py --repo OWNER/NAME --issue N [--docs DIR]
     find-plan.py --repo OWNER/NAME [--single] --targets TARGET [TARGET ...]
 
 --issue searches the directories WORK_ISSUE_PLAN_DIRS lists, a colon-separated
@@ -13,6 +13,11 @@ It prints one line:
   weak <path>      one file is issue N's plan, but names no repository, or
                    names this one beside others with no header line to settle it
   unplanned        no such file, or several weak ones (`weak: <path>` on stderr)
+
+--docs DIR searches that one directory instead, for the repository's own
+docs/plans. It prints `given <path>`, the last match by name, or `unplanned`,
+which a missing DIR also is, since most repositories have none. A file there is
+this repository's unless its header line says otherwise.
 
 --targets takes issue numbers, `#N`, issue or pull-request URLs, and plan
 paths, and prints one line per piece of work:
@@ -172,23 +177,37 @@ class Plan:
         return None
 
 
+def plans_for(issue, repo, d):
+    try:
+        names = os.listdir(d)
+    except OSError:
+        die(3, f"unreadable: {d}")
+    for name in names:
+        path = os.path.join(d, name)
+        if not name.endswith(".md") or SUPERSEDED.search(name) or not os.path.isfile(path):
+            continue
+        plan = Plan(path, repo)
+        if plan.is_for(issue):
+            yield path, plan
+
+
+def find_docs(issue, repo, d):
+    found = []
+    if os.path.isdir(d):
+        # A link to another repository is ordinary in this one's own plans, so
+        # only a header line makes a file here foreign.
+        found = [p for p, plan in plans_for(issue, repo, os.path.abspath(d)) if not (plan.declared and plan.foreign())]
+    print(f"given {max(found)}" if found else "unplanned")
+
+
 def find(issue, repo):
     planned, weak = set(), set()
     for d in plan_dirs():
         if not os.path.isdir(d):
             die(3, f"not a directory: {d}")
-        try:
-            names = os.listdir(d)
-        except OSError:
-            die(3, f"unreadable: {d}")
-        for name in names:
-            path = os.path.join(d, name)
-            if not name.endswith(".md") or SUPERSEDED.search(name) or not os.path.isfile(path):
-                continue
-            plan = Plan(path, repo)
-            if plan.foreign() or not plan.is_for(issue):
-                continue
-            (planned if plan.only_ours else weak).add(path)
+        for path, plan in plans_for(issue, repo, d):
+            if not plan.foreign():
+                (planned if plan.only_ours else weak).add(path)
     if len(planned) > 1:
         die(1, *(f"ambiguous: {p}" for p in sorted(planned)))
     if planned:
@@ -252,6 +271,7 @@ def main():
     ap = _Parser(prog="find-plan.py", description=__doc__.split("\n")[0])
     ap.add_argument("--repo", required=True)
     ap.add_argument("--single", action="store_true")
+    ap.add_argument("--docs", metavar="DIR")
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--issue", type=positive_int)
     mode.add_argument("--targets", nargs="+", metavar="TARGET")
@@ -260,8 +280,12 @@ def main():
         ap.error(f"--repo must be OWNER/NAME: {args.repo!r}")
     if args.single and not args.targets:
         ap.error("--single needs --targets")
+    if args.docs is not None and args.targets:
+        ap.error("--docs needs --issue")
     if args.targets:
         sort_targets(args.targets, args.repo, args.single)
+    elif args.docs is not None:
+        find_docs(args.issue, args.repo, args.docs)
     else:
         find(args.issue, args.repo)
 

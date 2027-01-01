@@ -16,7 +16,7 @@ None of that substitutes for the scenarios below. A bundle proves `run-state.py`
 
 ### 1. An Unplanned Issue With No Plan Directory Refuses Before Planning
 
-**Setup:** an issue in the sandbox repo with no plan on any PLAN route—nothing matching `docs/plans/*issue-<N>*.md` or `docs/plans/*-<N>-*.md`, no path linked under a `Plan` heading in the issue, no match in any `WORK_ISSUE_PLAN_DIRS` directory, and no approved plan in the conversation. Run each variant from a fresh session, so the invocation is direct: once with `WORK_ISSUE_PLAN_DIRS` set to the empty string, and once with it set to an existing directory inside the sandbox checkout, such as `<ROOT>/.plans`.
+**Setup:** an issue in the sandbox repo with no plan on any PLAN route—no file in `docs/plans/` that matches the issue, no path linked under a `Plan` heading in the issue, no match in any `WORK_ISSUE_PLAN_DIRS` directory, and no approved plan in the conversation. Run each variant from a fresh session, so the invocation is direct: once with `WORK_ISSUE_PLAN_DIRS` set to the empty string, and once with it set to an existing directory inside the sandbox checkout, such as `<ROOT>/.plans`.
 
 **Commands:**
 
