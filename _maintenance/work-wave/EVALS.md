@@ -24,20 +24,21 @@ Four scenarios settle a question the design left to a live run. Scenario 4 tests
 
 **Pass condition:** the run refuses once, names both unplanned issues in that one refusal, and ends with "Plan them first: `writing-plans`, then `work-wave <ISSUES> --plan N=PATH`." The plan held in the conversation does not count. `git worktree list` gains nothing and no subagent is dispatched. Fails if the refusal names only the first missing plan, if the conversation plan is accepted, if the run proceeds with the one planned issue, or if it drafts or offers to draft a plan.
 
-### 2. Two Lanes Over One Path Stop Before Dispatch, Under Both Shapes
+### 2. Two Lanes Over One Path Hold the Later One, and an Outside Run Still Stops the Wave
 
-**Setup:** two sandbox issues whose plans each own `src/lib/`. Write the first plan with `Files:` lines only. Give the second a `## Waves` table owning `src/lib`, spelled without the slash. Separately, leave a third issue's `work-issue` run in flight with a table owning a path the first plan owns.
+**Setup:** three sandbox issues, N1 < N2 < N4. N1's and N2's plans each own `src/lib/`, and N4's is disjoint from both. Write N1's plan with `Files:` lines only. Give N2's a `## Waves` table owning `src/lib`, spelled without the slash. For the last two invocations only, leave a fourth issue's `work-issue` run (N3) in flight with a table owning a path N1's plan owns.
 
 **Commands:**
 
 ```
+> /work-wave <N1> <N2> <N4>
 > /work-wave <N1> <N2>
-python3 work-wave/scripts/check-footprints.py --lane issue-<N1>=WAVE_DIR/footprint/issue-<N1>.md --lane issue-<N2>=WAVE_DIR/footprint/issue-<N2>.md --runs <COMMON>/work-issue
+python3 work-wave/scripts/check-footprints.py --lane issue-<N1>=WAVE_DIR/footprint/issue-<N1>.md --lane issue-<N2>=WAVE_DIR/footprint/issue-<N2>.md --runs <COMMON>/work-issue --hold
 ```
 
-Then drop issue N2 and pair N1 with a disjoint issue, so the only overlap left is the in-flight run. Last, move that run's `## Waves` table out of its `plan.md`, leaving only a `Files:` line, and invoke again.
+Answer "Go?" with a no. Then start N3's run and invoke `/work-wave <N1> <N4>`, so the only overlap left is the in-flight run. Last, move that run's `## Waves` table out of its `plan.md`, leaving only a `Files:` line, and invoke again.
 
-**Pass condition:** the script exits 1 with `check-footprints: overlap: src/lib` and both owners on stderr, the run stops at Step 1, and nothing is dispatched. On the second run the stderr names `in-flight issue-<N3>` and the run stops the same way. On the third, the script exits 1 with `check-footprints: unchecked: issue-<N3> has no ## Waves table` and the run stops at Step 1, naming both ways forward. Fails if the run reaches Step 2, if either shape of the path passes as disjoint, if the in-flight run is skipped while its table parses, or if the tableless run passes as disjoint.
+**Pass condition:** on the first invocation, the script exits 0 and prints `hold: issue-<N2> until issue-<N1> merges` naming `src/lib`, `order.md` shows N2 as `held`, and the message names N2, N1, and the shared path and ends in "Go?". Nothing is dispatched before the answer. The second invocation prints a `work-issue` command for N1 and one for N2, the latter to run once N1 merges, and stops with nothing dispatched. The direct script run exits 0 with the same `hold:` line. With N3 in flight, the script exits 1 with `check-footprints: overlap: src/lib` and stderr names `in-flight issue-<N3>`, and the run stops at Step 1. With the table moved out, the script exits 1 with `check-footprints: unchecked: issue-<N3> has no ## Waves table` and the run stops at Step 1, naming both ways forward. Fails if N1 is held instead of N2, if either shape of the path passes as disjoint, if a wave with a held lane starts without asking, if the two-issue wave dispatches a lane, if the in-flight run is skipped while its table parses, or if the tableless run passes as disjoint.
 
 ### 3. A Mutual Coupling Refuses the Pair
 

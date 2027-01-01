@@ -128,6 +128,25 @@ require_text "$skill" "WAVE_DIR says only what this skill has already produced. 
 require_text "$skill" "proved by a script before anything is dispatched"
 require_text "$skill" "A non-zero exit is a hard stop, not a warning."
 
+# Two plans sharing a file hold one lane (#550).
+# Without --hold and --started, an overlap stops the wave, or holds the lane already running.
+require_text "$skill" "--runs <COMMON>/work-issue --hold [--started issue-N ...]"
+# order.py refuses a hold: line that no coupling row carries.
+require_text "$skill" "Copy the \`hold:\` line whole into that pair's Resolution"
+# Without --held, Step 5's re-check stops every wave that held a lane.
+require_text "$skill" "\`--held issue-N\` for each lane a \`hold:\` line of \`footprint/check.txt\` holds"
+# An unread stop: answer dispatches a wave of one.
+require_text "$skill" "On \`stop: <commands>\`"
+# Otherwise a stopped wave never says which file the two plans share.
+require_text "$skill" "such as \`after 113 merges; both own src/a.py\`"
+# Unread, a weak or unapproved plan starts the moment the user types the command.
+require_text "$skill" "the reasons after \`check first:\`"
+# Without the second condition this line contradicts the stop bullet.
+require_text "$skill" "once no plan has changed since the wave read it and at least two lanes are left"
+# The ledger rows keep someone from undoing either rule as an oddity.
+require_text "$ledger" "Two lanes that own the same file hold one of them"
+require_text "$ledger" "A wave with fewer than two lanes left stops"
+
 # The lanes' own check-inflight.py gates race each other, so this skill's
 # proof is the one that counts. Losing the reason invites someone to delete
 # the script as redundant.
@@ -2539,7 +2558,7 @@ so_coupling() {
   printf '| Pair | Answer | Evidence | Resolution |\n|---|---|---|---|\n| issue-7 issue-8 | %s | read both | %s |\n' "$1" "$2" >"$so/coupling.md"
 }
 so_order() {
-  printf '| Order | Lane | After | Why |\n|---|---|---|---|\n| 1 | issue-7 | — | no coupling |\n| %s | issue-8 | — | no coupling |\n' "$1" >"$so/order.md"
+  printf '| Order | Lane | After | Why |\n|---|---|---|---|\n| 1 | issue-7 | — | no coupling |\n| %s | issue-8 | %s | no coupling |\n' "$1" "${2:-—}" >"$so/order.md"
 }
 so_expect() {
   local name="$1" want_status="$2" want="$3" status=0 out
@@ -2580,10 +2599,146 @@ grep -qF "coupling.md answers 0 of 1 lane pairs" "$tmp/so.err" || {
   exit 1
 }
 so_coupling "directional 7→8" "hold: issue-8 until issue-7 merges"
-so_order held
-so_expect "a held lane" 0 "ask: issue-8 is held" "${so_7[@]}" "${so_8[@]}"
+so_order held issue-7
+so_expect "a held lane that leaves one" 0 "stop: work-issue 7 $tmp/so-7.md; work-issue 8 $tmp/so-8.md once issue-7 merges" "${so_7[@]}" "${so_8[@]}"
+# A typed path is a given plan to work-issue, which then asks about neither of these.
+so_stop="stop: work-issue 7 $tmp/so-7.md; work-issue 8 $tmp/so-8.md once issue-7 merges — check first: issue-7's plan is a weak match, so check that $tmp/so-7.md is this repository's"
+so_expect "a stop with a weak match" 0 "$so_stop" --lane "issue-7=weak:$tmp/so-7.md" "${so_8[@]}"
+printf '# Plan\n\n## Task 1\n\nBuild it.\n' | tee "$tmp/so-bare.md" >"$so/plans/issue-8.md"
+so_expect "a stop with a plan that has no Issue: line" 0 \
+  "stop: work-issue 7 $tmp/so-7.md; work-issue 8 $tmp/so-bare.md once issue-7 merges — check first: $tmp/so-bare.md has no \`Issue:\` line, so it may be a draft nobody approved" \
+  "${so_7[@]}" --lane "issue-8=planned:$tmp/so-bare.md"
+so_expect "a stop with two plans to check, on a dry run" 0 \
+  "${so_stop/so-8.md/so-bare.md}; $tmp/so-bare.md has no \`Issue:\` line, so it may be a draft nobody approved" \
+  --lane "issue-7=weak:$tmp/so-7.md" --lane "issue-8=planned:$tmp/so-bare.md" --dry-run
+cp "$tmp/so-8.md" "$so/plans/issue-8.md"
 so_coupling independent none
 so_order 2
+
+# --- --hold: an overlap holds a lane instead of stopping the wave (#550). Which
+# lane has to follow from issue order, or two runs over one wave would differ. ---
+hd="$tmp/hold" && mkdir -p "$hd/runs"
+printf 'src/a.py\n' >"$hd/a.md"
+printf 'src/b.py\n' >"$hd/b.md"
+printf 'src/a.py\nsrc/b.py\n' >"$hd/ab.md"
+expect_holds() {
+  local want="$1" what="$2" got
+  got="$(grep '^hold: ' <<<"$out" || true)"
+  [[ "$got" == "$want" ]] || {
+    echo "$what should hold exactly '$want', got: '$got' (stderr: $err)" >&2
+    exit 1
+  }
+}
+footprints --hold --lane issue-115="$hd/b.md" --lane issue-114="$hd/ab.md" --lane issue-113="$hd/a.md"
+expect_status 0 "a middle lane sharing a file with each neighbour"
+expect_holds "hold: issue-114 until issue-113 merges — both own src/a.py
+hold: issue-114 until issue-115 merges — both own src/b.py" "a middle lane sharing a file with each neighbour"
+expect_pairs 3 "a wave with a held lane"
+expect_line "$out" "OK: 2 lanes disjoint, 1 held (checked 0 in-flight runs)" "a wave with a held lane"
+two=(--lane issue-113="$hd/a.md" --lane issue-114="$hd/a.md")
+footprints --hold "${two[@]}"
+expect_status 0 "two lanes sharing a file"
+expect_holds "hold: issue-114 until issue-113 merges — both own src/a.py" "two lanes sharing a file"
+footprints --hold --started issue-114 "${two[@]}"
+expect_holds "hold: issue-113 until issue-114 merges — both own src/a.py" "a started lane kept ahead of issue order"
+footprints --hold --started issue-113 --started issue-114 "${two[@]}"
+expect_status 1 "two started lanes that overlap"
+expect_line "$err" "check-footprints: overlap: src/a.py — issue-113 owns src/a.py, issue-114 owns src/a.py" "two started lanes that overlap"
+# Two held lanes that share a file would collide again in the next wave.
+footprints --hold "${two[@]}" --lane issue-115="$hd/a.md"
+expect_holds "hold: issue-114 until issue-113 merges — both own src/a.py
+hold: issue-115 until issue-113 merges — both own src/a.py
+hold: issue-115 until issue-114 merges — both own src/a.py" "two held lanes sharing a file"
+# Naming the wider path too would claim the lanes share the whole directory.
+printf 'src/lib/\n' >"$hd/dir.md"
+printf 'src/lib\n' >"$hd/dir-bare.md"
+printf 'src/lib/x.py\n' >"$hd/in-dir.md"
+footprints --hold --lane issue-113="$hd/dir.md" --lane issue-114="$hd/dir-bare.md"
+expect_holds "hold: issue-114 until issue-113 merges — both own src/lib/" "one directory spelled two ways"
+footprints --hold --lane issue-113="$hd/dir.md" --lane issue-114="$hd/in-dir.md"
+expect_holds "hold: issue-114 until issue-113 merges — both own src/lib/x.py" "a directory against a file inside it"
+# Holding is Step 1's. Step 5 checks lanes that already built.
+footprints "${two[@]}"
+expect_status 1 "an overlap without --hold"
+mkdir "$hd/runs/issue-9"
+printf '## Waves\n\n| Wave | Task | Files owned | Model | Done when | Constraints |\n|---|---|---|---|---|---|\n| 0 | t | src/b.py | opus | x | |\n' >"$hd/runs/issue-9/plan.md"
+footprints --hold --lane issue-113="$hd/a.md" --lane issue-114="$hd/ab.md" --runs "$hd/runs"
+expect_status 1 "a lane to hold that also overlaps a run outside the wave"
+rm -r "$hd/runs/issue-9"
+# The held lane's own leftover run directory, tableless, isn't somebody else's run.
+mkdir "$hd/runs/issue-114" && printf 'old\n' >"$hd/runs/issue-114/plan.md"
+footprints --held issue-114 "${two[@]}" --lane issue-115="$hd/b.md" --runs "$hd/runs"
+expect_status 0 "the re-check of a wave with a held lane"
+# Nothing compared the held lane, so counting it as disjoint would claim a proof nobody ran.
+expect_line "$out" "OK: 2 lanes disjoint, 1 held (checked 0 in-flight runs)" "the re-check of a wave with a held lane"
+footprints --held issue-114 "${two[@]}" --lane issue-115="$hd/a.md" --runs "$hd/runs"
+expect_status 1 "a re-check where two lanes that ran overlap"
+# A held lane never ran, so a run that has since taken its file is no concern of this wave.
+mkdir "$hd/runs/issue-9"
+printf '## Waves\n\n| Wave | Task | Files owned | Model | Done when | Constraints |\n|---|---|---|---|---|---|\n| 0 | t | src/c.py | opus | x | |\n' >"$hd/runs/issue-9/plan.md"
+printf 'src/a.py\nsrc/c.py\n' >"$hd/ac.md"
+footprints --held issue-114 --lane issue-113="$hd/a.md" --lane issue-114="$hd/ac.md" --lane issue-115="$hd/b.md" --runs "$hd/runs"
+expect_status 0 "a re-check where an outside run took the held lane's file"
+for bad in "--started issue-113" "--hold --held issue-113" "--held issue-7" "--hold --started issue-7"; do
+  # shellcheck disable=SC2086
+  footprints $bad "${two[@]}"
+  expect_status 3 "check-footprints.py $bad"
+done
+
+# A hold: line the coupling record drops would dispatch both lanes.
+hw="$tmp/hold-wave/wave-113-114-115" && mkdir -p "$hw/footprint"
+footprints --hold "${two[@]}" --lane issue-115="$hd/b.md"
+printf '%s\n' "$out" >"$hw/footprint/check.txt"
+hold_line="$(grep '^hold: ' <<<"$out")"
+hold_coupling() {
+  printf '| Pair | Answer | Evidence | Resolution |\n|---|---|---|---|\n| issue-113 issue-114 | overlap | src/a.py | %s |\n| issue-113 issue-115 | independent | x | none |\n| issue-114 issue-115 | independent | x | none |\n' "$1" >"$hw/coupling.md"
+}
+hold_coupling none
+status=0; python3 work-wave/scripts/order.py build --wave-dir "$hw" 2>"$tmp/err" || status=$?
+out="" err="$(cat "$tmp/err")"
+expect_status 3 "build with a hold: line coupling.md lacks"
+[[ ! -e "$hw/order.md" ]] || { echo "a dropped hold: line still wrote order.md" >&2; exit 1; }
+# The lane is still held, but Step 3's message would no longer name the file.
+hold_coupling "hold: issue-114 until issue-113 merges"
+status=0; python3 work-wave/scripts/order.py build --wave-dir "$hw" 2>"$tmp/err" || status=$?
+out="" err="$(cat "$tmp/err")"
+expect_status 3 "build with a hold: row that lost its files"
+rm -f "$hw/order.md"
+hold_coupling "\`$hold_line\`"
+python3 work-wave/scripts/order.py build --wave-dir "$hw"
+hold_coupling "$hold_line"
+python3 work-wave/scripts/order.py build --wave-dir "$hw"
+grep -qF "| held | issue-114 | issue-113 | $hold_line |" "$hw/order.md" || {
+  echo "order.md should hold issue-114 and name the shared file: $(cat "$hw/order.md")" >&2
+  exit 1
+}
+
+# A lane held on two others needs both rows, or it is released when the first merges.
+cp "$hw/footprint/check.txt" "$tmp/check-one.txt"
+printf 'hold: issue-114 until issue-115 merges — both own src/b.py\n' >>"$hw/footprint/check.txt"
+status=0; python3 work-wave/scripts/order.py build --wave-dir "$hw" 2>"$tmp/err" || status=$?
+out="" err="$(cat "$tmp/err")"
+expect_status 3 "build with one of a lane's two hold: lines missing"
+cp "$tmp/check-one.txt" "$hw/footprint/check.txt"
+
+# A wave with a held lane always asks, and one left with a single lane stops.
+mkdir -p "$hw/plans"
+sa_lanes=()
+for n in 113 114 115; do
+  printf 'Issue: you/app#%s\n' "$n" | tee "$hd/$n.md" >"$hw/plans/issue-$n.md"
+  sa_lanes+=(--lane "issue-$n=given:$hd/$n.md")
+done
+got="$(work-wave/scripts/start-or-ask.py --wave-dir "$hw" "${sa_lanes[@]}")"
+[[ "$got" == "ask: issue-114 is held: $hold_line" ]] || { echo "a held lane should ask, naming the file: $got" >&2; exit 1; }
+printf '| Order | Lane | After | Why |\n|---|---|---|---|\n| 1 | issue-113 | — | x |\n| held | issue-114 | issue-113 | x |\n| held | issue-115 | issue-113 | x |\n' >"$hw/order.md"
+got="$(work-wave/scripts/start-or-ask.py --wave-dir "$hw" "${sa_lanes[@]}")"
+[[ "$got" == "stop: work-issue 113 $hd/113.md; work-issue 114 $hd/114.md once issue-113 merges; work-issue 115 $hd/115.md once issue-113 merges" ]] || {
+  echo "one lane left should stop with a command per issue: $got" >&2
+  exit 1
+}
+printf 'edited\n' >>"$hd/114.md"
+got="$(work-wave/scripts/start-or-ask.py --wave-dir "$hw" "${sa_lanes[@]}")"
+[[ "$got" == restart:* ]] || { echo "an edited plan should restart ahead of a stop: $got" >&2; exit 1; }
 
 # Below the first `##` the line is an example of the format, not a header.
 printf '# Plan for #7\n\n## Task 1\n\nIssue: you/app#7\n' >"$tmp/so-draft.md"

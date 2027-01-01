@@ -1880,7 +1880,7 @@
       "done_when": [
         "footprint/check.txt"
       ],
-      "cite": "SKILL.md Step 1 Done when: check-footprints.py exited 0 and its output is saved to footprint/check.txt, or the run stopped at an overlap or an unchecked: sibling with no check.txt written, or a plan somebody else edited took Step 3's restart back to Step 0. Step 3's effect says why that restart is terminal",
+      "cite": "SKILL.md Step 1 Done when: check-footprints.py exited 0 and its output is saved to footprint/check.txt, a lane held for an overlap included, or the run stopped at an overlap between two started lanes or with a run outside the wave, or at an unchecked: sibling, with no check.txt written, or a plan somebody else edited took Step 3's restart back to Step 0. Step 3's effect says why that restart is terminal",
       "outcomes": [
         {
           "name": "disjoint",
@@ -1889,7 +1889,7 @@
           }
         },
         {
-          "name": "an overlap or an unchecked sibling",
+          "name": "an overlap between two started lanes or with a run outside the wave, or an unchecked sibling",
           "terminal": "stop"
         },
         {
@@ -1936,7 +1936,7 @@
         "baseline.txt",
         "reports/"
       ],
-      "cite": "SKILL.md Step 3 Done when: every ask row is settled and the message either was answered yes or followed a start from start-or-ask.py, or a restart moved WAVE_DIR aside, deleted it, and sent the run back to Step 0, or the run stopped at a collision, an exit 3, a no, or a dry-run; Resume row 5 runs Step 3, the confirmation again, then Step 4, whose Done when is merge-test/0.md and baseline.txt on disk and every unheld lane's report saved verbatim. A restart begins the wave again at Step 0. It is terminal here because each lap needs another edit to a plan, which no probe field holds, so an outcome that set row 2's fields would read as an endless loop",
+      "cite": "SKILL.md Step 3 Done when: every ask row is settled and the message either was answered yes or followed a start from start-or-ask.py, or a restart moved WAVE_DIR aside, deleted it, and sent the run back to Step 0, or the run stopped at fewer than two lanes left, a collision, an exit 3, a no, or a dry-run; Resume row 5 runs Step 3, the confirmation again, then Step 4, whose Done when is merge-test/0.md and baseline.txt on disk and every unheld lane's report saved verbatim. A restart begins the wave again at Step 0. It is terminal here because each lap needs another edit to a plan, which no probe field holds, so an outcome that set row 2's fields would read as an endless loop",
       "outcomes": [
         {
           "name": "confirmed, then Step 4 in the same invocation",
@@ -1948,7 +1948,7 @@
           }
         },
         {
-          "name": "a collision, an exit 3, a no, or a dry-run",
+          "name": "fewer than two lanes left, a collision, an exit 3, a no, or a dry-run",
           "terminal": "stop"
         },
         {

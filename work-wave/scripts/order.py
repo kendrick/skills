@@ -11,6 +11,9 @@ row order in `coupling.md` never moves a lane. A `hold: B until A merges` row
 holds B. A lane whose `order:` row puts it after a held lane is held too,
 since it can't merge ahead of what it waits on. `After` names a lane's direct
 predecessors and `Why` quotes their Resolutions, both in issue-number order. An `ask` reads as `none`.
+Every `hold:` line in `footprint/check.txt` has to be a Resolution in
+`coupling.md`, whole: a dropped one would dispatch two lanes that own the same
+file, and a shortened one would lose the files `Why` names.
 
 `hold` is Steps 5 and 7's move: every placed lane whose `Order` is greater
 than issue-N's goes to `held`, `After` issue-N, `Why` TEXT. It reads position,
@@ -18,7 +21,8 @@ not `After`, and leaves the remaining numbers alone, gaps included.
 
 Exit codes follow the validator convention: 0 written, 1 a `refuse` row or a
 cycle among `order:` rows (one stderr line naming the lanes, nothing written),
-3 usage, a missing or unparseable `coupling.md` or `order.md`, a WAVE_DIR name
+3 usage, a missing or unparseable `coupling.md` or `order.md`, a `hold:` line
+of `footprint/check.txt` that no Resolution carries whole, a WAVE_DIR name
 that isn't `wave-<N>[-<N>...]`, or a lane outside the wave.
 
 Parsing goes through wave-state.py's own `table_rows`, so order.md can't be
@@ -128,6 +132,13 @@ def build(wave_dir):
         raise Fail(3, outside)
     if refused:
         raise Fail(1, refused)
+
+    proof = wave_dir / "footprint" / "check.txt"
+    found = [line for line in read(proof).splitlines() if line.startswith("hold:")] if proof.is_file() else []
+    resolutions = {ws.bare(cells[-1]) for cells in rows}
+    dropped = [f"coupling.md has no Resolution that carries footprint/check.txt's {line!r} whole" for line in found if ws.bare(line) not in resolutions]
+    if dropped:
+        raise Fail(3, dropped)
 
     stuck = cut_cycles(lanes, after)
     if stuck:

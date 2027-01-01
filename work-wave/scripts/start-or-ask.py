@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decide whether work-wave's Step 3 asks "Go?", starts, or restarts the wave.
+"""Decide whether work-wave's Step 3 asks "Go?", starts, restarts, or stops the wave.
 
     start-or-ask.py --wave-dir WAVE_DIR --lane issue-N=given|planned|weak:PATH
                     [--lane ...] [--dry-run]
@@ -14,6 +14,14 @@ Prints one line:
   ask: <reason>[; ...]        somebody has to answer first
   restart: <reason>[; ...]    a plan changed after the wave read it, so the
                               footprints and couplings describe another plan
+  stop: <commands>[ — check first: <reason>[; ...]]
+                              holding lanes left fewer than two to run, so each
+                              issue is its own work-issue run. The reasons are
+                              the ask reasons about a plan, kept because a typed
+                              path skips work-issue's own check for a weak match
+                              or a missing `Issue:` line
+
+A restart outranks a stop, and a stop outranks an ask.
 
 A lane is started when its work-issue run's plan.md exists and either holds a
 `## Waves` heading or the branch issue-N exists, locally or on origin. The
@@ -168,6 +176,7 @@ def main():
         # `planned` is found in, and work-issue asks about these too.
         elif found == "planned" and not ISSUE_LINE.search(re.split(rb"(?m)^##\s", text)[0]):
             ask.append(f"{path} has no `Issue:` line, so it may be a draft nobody approved")
+    unchecked = list(ask)
     couplings = rows(wave_dir, "coupling.md", ["Pair", "Answer", "Evidence", "Resolution"])
     pairs = len(lanes) * (len(lanes) - 1) // 2
     if len(couplings) < pairs:
@@ -175,13 +184,24 @@ def main():
     for cells in couplings:
         if ws.bare(cells[1]).lower().startswith("unclear") or ws.bare(cells[-1]).startswith("ask"):
             ask.append(f"the coupling of {ws.bare(cells[0])} is the user's call")
+    placed, held = [], []
     for cells in rows(wave_dir, "order.md", ["Order", "Lane", "After", "Why"]):
+        lane = ws.LANE_CELL.fullmatch(ws.bare(cells[1]))
+        if not lane or int(lane[1]) not in lanes:
+            fail(f"order.md: lane cell {cells[1]!r} names no lane of the wave")
+        n = int(lane[1])
+        command = f"work-issue {n} {lanes[n][1]}"
         if ws.bare(cells[0]) == "held":
-            ask.append(f"{ws.bare(cells[1])} is held")
+            ask.append(f"issue-{n} is held: {ws.bare(' | '.join(cells[3:]))}")
+            held.append(f"{command} once {ws.bare(cells[2])} merges")
+        else:
+            placed.append(command)
     if args.dry_run:
         ask.append("--dry-run shows the question and starts nothing")
     if restart:
         print(f"restart: {'; '.join(restart)}")
+    elif len(placed) < 2:
+        print(f"stop: {'; '.join(placed + held)}{' — check first: ' + '; '.join(unchecked) if unchecked else ''}")
     else:
         print(f"ask: {'; '.join(ask)}" if ask else "start")
 
