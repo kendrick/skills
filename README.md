@@ -133,7 +133,7 @@ Picks up where `divvy-up` leaves off: the built diff, the pull request, and ever
 
 #### [work-wave](work-wave/README.md)
 
-Runs several issues at once, each as its own `work-issue` lane in its own worktree, and owns only what is true across them. One mechanism makes the fan-out safe: a script proves every lane's footprint disjoint from every other's before anything is dispatched, and the orchestrator then answers the question the script cannot—whether one lane's change alters what another builds against—and derives the merge order from the answers. The lanes are merge-tested together in a detached worktree before any of them opens a pull request, and facts one lane learns reach the others' workers mid-run. A human merges, in the order the report gives.
+Runs several issues at once, each as its own `work-issue` lane in its own worktree, and owns only what is true across them. One mechanism makes the fan-out safe: before anything is dispatched, a script proves that the lanes that run have disjoint footprints and holds a lane that shares a file, and the orchestrator then answers the question the script cannot—whether one lane's change alters what another builds against—and derives the merge order from the answers. The lanes are merge-tested together in a detached worktree before any of them opens a pull request, and facts one lane learns reach the others' workers mid-run. A human merges, in the order the report gives.
 
 ### Platform APIs
 

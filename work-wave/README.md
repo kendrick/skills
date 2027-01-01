@@ -31,7 +31,7 @@ Next comes one message. It names the lanes and their worktrees, each lane's plan
 - A lane's `work-issue` run already started, and its plan was edited after that run copied it.
 - You passed `--dry-run`, which shows the message and stops there.
 
-If holding leaves fewer than two lanes to run, there's no wave left. The run prints the `work-issue` command for each issue, with the held ones marked to run after the merge they wait on, and stops without dispatching anything.
+If holding leaves fewer than two lanes to run, there's no wave left. The run prints the `work-issue` command for each issue, with the held ones marked to run after the merge they wait on, and stops without dispatching anything. Below the commands it lists any plan you should check first, such as a weak match or a plan with no `Issue:` line, because `work-issue` doesn't ask about either when you type the plan's path yourself.
 
 If a lane would now build a different plan from the one the wave read, the wave deletes its own notes and begins again, because its footprints and couplings describe the old text. That happens when you dry-run, fix a plan, and type the command again. It also happens when you run `work-issue` on that issue before typing the wave command again, because the run copies the fixed plan. The wave checks for this before it asks you about any coupling, and again before the message. When the wave itself rewrites a plan's `Files:` lines so its script can read them, that doesn't count as an edit. If the wave is interrupted while it deletes its notes, type the command again.
 

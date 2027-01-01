@@ -18,9 +18,9 @@ once, so it has to run before dispatch.
 A lane PATH takes one of two shapes. A plan with a `## Waves` heading is read
 through its table, which is what a lane's RUN_DIR/plan.md holds after it
 builds. Anything else is a bare list, one repo-relative path per line, which
-is what work-wave writes before any lane exists. One script reads both, so
-the pre-dispatch proof and the post-build re-check are the same command over
-different paths.
+is what work-wave writes before any lane exists. One script reads both: the
+pre-dispatch proof passes --hold, and the post-build re-check passes --held
+for each lane that proof held.
 
 --runs names work-issue's run directory. Every subdirectory in it, except
 `closed/` and any directory named after a lane, is an in-flight run whose
@@ -32,19 +32,21 @@ the source plan. Compared as a run, a lane always overlaps itself.
 
 Output on a pass: one `footprint: issue-N <k> paths` line per lane, then one
 `pair: issue-N issue-M` line for each pair of lanes, which is C(N,2) lines,
-then `OK: <n> lanes disjoint (checked <r> in-flight runs)`. Lanes print in
-ascending issue order whatever order the flags came in, so two runs over one
-wave print the same lines. <r> counts only the runs whose tables were
-compared, so a lane-named directory never adds to it.
+then `OK: <n> lanes disjoint[, <h> held] (checked <r> in-flight runs)`, where
+<n> leaves out the held lanes that <h> counts. Lanes print in ascending issue
+order whatever order the flags came in, so two runs over one wave print the
+same lines. <r> counts only the runs whose tables were compared, so a
+lane-named directory never adds to it.
 
 --hold is the pre-dispatch proof's: two lanes that overlap hold one of them
 instead of failing. It keeps the --started lanes, then walks the rest in issue
 order and holds each one that overlaps a lane already kept, so the choice never
 depends on flag order. Every overlapping pair with a held lane prints
 `hold: issue-B until issue-A merges — both own <paths>` after the pairs, two
-held lanes that share a file included, and the last line counts the kept lanes
-and the held ones. Two started lanes that overlap still fail, since neither can
-be held, and so does any lane that overlaps an in-flight run.
+held lanes that share a file included. <paths> names the narrower entry of each
+overlap, so `src/lib/` against `src/lib/x.py` is `src/lib/x.py`. Two started
+lanes that overlap still fail, since neither can be held, and so does any lane
+that overlaps an in-flight run.
 
 --held is the post-build re-check's: it names a lane this wave held, whose
 overlaps are expected because it never ran. The lane stays in --lane, so a
@@ -812,7 +814,8 @@ def main(argv=None):
             if paths_overlap(x.entry, y.entry)
         ]
         if hits and args.hold and not (a in args.started and b in args.started):
-            shared[a, b] = sorted({c.entry for hit in hits for c in hit})
+            # Overlapping entries nest, so the longer one is the narrower.
+            shared[a, b] = sorted({max(x.entry, y.entry, key=len) for x, y in hits})
             continue
         for x, y in hits:
             problems.append(
@@ -821,7 +824,7 @@ def main(argv=None):
             )
     kept = []
     for lane in sorted(names, key=lambda n: n not in args.started):
-        if not any((k, lane) in shared or (lane, k) in shared for k in kept):
+        if lane not in args.held and not any((k, lane) in shared or (lane, k) in shared for k in kept):
             kept.append(lane)
 
     checked, sibling_claims, unchecked = (

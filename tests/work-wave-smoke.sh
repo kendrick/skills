@@ -137,6 +137,10 @@ require_text "$skill" "Copy the \`hold:\` line whole into that pair's Resolution
 require_text "$skill" "\`--held issue-N\` for each lane a \`hold:\` line of \`footprint/check.txt\` holds"
 # An unread stop: answer dispatches a wave of one.
 require_text "$skill" "On \`stop: <commands>\`"
+# Unread, a weak or unapproved plan starts the moment the user types the command.
+require_text "$skill" "the reasons after \`check first:\`"
+# Without the second condition this line contradicts the stop bullet.
+require_text "$skill" "once no plan has changed since the wave read it and at least two lanes are left"
 # The ledger rows keep someone from undoing either rule as an oddity.
 require_text "$ledger" "Two lanes that own the same file hold one of them"
 require_text "$ledger" "A wave with fewer than two lanes left stops"
@@ -2595,6 +2599,17 @@ grep -qF "coupling.md answers 0 of 1 lane pairs" "$tmp/so.err" || {
 so_coupling "directional 7→8" "hold: issue-8 until issue-7 merges"
 so_order held issue-7
 so_expect "a held lane that leaves one" 0 "stop: work-issue 7 $tmp/so-7.md; work-issue 8 $tmp/so-8.md once issue-7 merges" "${so_7[@]}" "${so_8[@]}"
+# A typed path is a given plan to work-issue, which then asks about neither of these.
+so_stop="stop: work-issue 7 $tmp/so-7.md; work-issue 8 $tmp/so-8.md once issue-7 merges — check first: issue-7's plan is a weak match, so check that $tmp/so-7.md is this repository's"
+so_expect "a stop with a weak match" 0 "$so_stop" --lane "issue-7=weak:$tmp/so-7.md" "${so_8[@]}"
+printf '# Plan\n\n## Task 1\n\nBuild it.\n' | tee "$tmp/so-bare.md" >"$so/plans/issue-8.md"
+so_expect "a stop with a plan that has no Issue: line" 0 \
+  "stop: work-issue 7 $tmp/so-7.md; work-issue 8 $tmp/so-bare.md once issue-7 merges — check first: $tmp/so-bare.md has no \`Issue:\` line, so it may be a draft nobody approved" \
+  "${so_7[@]}" --lane "issue-8=planned:$tmp/so-bare.md"
+so_expect "a stop with two plans to check, on a dry run" 0 \
+  "${so_stop/so-8.md/so-bare.md}; $tmp/so-bare.md has no \`Issue:\` line, so it may be a draft nobody approved" \
+  --lane "issue-7=weak:$tmp/so-7.md" --lane "issue-8=planned:$tmp/so-bare.md" --dry-run
+cp "$tmp/so-8.md" "$so/plans/issue-8.md"
 so_coupling independent none
 so_order 2
 
@@ -2632,6 +2647,14 @@ footprints --hold "${two[@]}" --lane issue-115="$hd/a.md"
 expect_holds "hold: issue-114 until issue-113 merges — both own src/a.py
 hold: issue-115 until issue-113 merges — both own src/a.py
 hold: issue-115 until issue-114 merges — both own src/a.py" "two held lanes sharing a file"
+# Naming the wider path too would claim the lanes share the whole directory.
+printf 'src/lib/\n' >"$hd/dir.md"
+printf 'src/lib\n' >"$hd/dir-bare.md"
+printf 'src/lib/x.py\n' >"$hd/in-dir.md"
+footprints --hold --lane issue-113="$hd/dir.md" --lane issue-114="$hd/dir-bare.md"
+expect_holds "hold: issue-114 until issue-113 merges — both own src/lib/" "one directory spelled two ways"
+footprints --hold --lane issue-113="$hd/dir.md" --lane issue-114="$hd/in-dir.md"
+expect_holds "hold: issue-114 until issue-113 merges — both own src/lib/x.py" "a directory against a file inside it"
 # Holding is Step 1's. Step 5 checks lanes that already built.
 footprints "${two[@]}"
 expect_status 1 "an overlap without --hold"
@@ -2644,6 +2667,8 @@ rm -r "$hd/runs/issue-9"
 mkdir "$hd/runs/issue-114" && printf 'old\n' >"$hd/runs/issue-114/plan.md"
 footprints --held issue-114 "${two[@]}" --lane issue-115="$hd/b.md" --runs "$hd/runs"
 expect_status 0 "the re-check of a wave with a held lane"
+# Nothing compared the held lane, so counting it as disjoint would claim a proof nobody ran.
+expect_line "$out" "OK: 2 lanes disjoint, 1 held (checked 0 in-flight runs)" "the re-check of a wave with a held lane"
 footprints --held issue-114 "${two[@]}" --lane issue-115="$hd/a.md" --runs "$hd/runs"
 expect_status 1 "a re-check where two lanes that ran overlap"
 # A held lane never ran, so a run that has since taken its file is no concern of this wave.
@@ -2671,6 +2696,14 @@ status=0; python3 work-wave/scripts/order.py build --wave-dir "$hw" 2>"$tmp/err"
 out="" err="$(cat "$tmp/err")"
 expect_status 3 "build with a hold: line coupling.md lacks"
 [[ ! -e "$hw/order.md" ]] || { echo "a dropped hold: line still wrote order.md" >&2; exit 1; }
+# The lane is still held, but Step 3's message would no longer name the file.
+hold_coupling "hold: issue-114 until issue-113 merges"
+status=0; python3 work-wave/scripts/order.py build --wave-dir "$hw" 2>"$tmp/err" || status=$?
+out="" err="$(cat "$tmp/err")"
+expect_status 3 "build with a hold: row that lost its files"
+rm -f "$hw/order.md"
+hold_coupling "\`$hold_line\`"
+python3 work-wave/scripts/order.py build --wave-dir "$hw"
 hold_coupling "$hold_line"
 python3 work-wave/scripts/order.py build --wave-dir "$hw"
 grep -qF "| held | issue-114 | issue-113 | $hold_line |" "$hw/order.md" || {

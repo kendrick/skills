@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decide whether work-wave's Step 3 asks "Go?", starts, or restarts the wave.
+"""Decide whether work-wave's Step 3 asks "Go?", starts, restarts, or stops the wave.
 
     start-or-ask.py --wave-dir WAVE_DIR --lane issue-N=given|planned|weak:PATH
                     [--lane ...] [--dry-run]
@@ -14,8 +14,12 @@ Prints one line:
   ask: <reason>[; ...]        somebody has to answer first
   restart: <reason>[; ...]    a plan changed after the wave read it, so the
                               footprints and couplings describe another plan
-  stop: <commands>            holding lanes left fewer than two to run, so each
-                              issue is its own work-issue run
+  stop: <commands>[ — check first: <reason>[; ...]]
+                              holding lanes left fewer than two to run, so each
+                              issue is its own work-issue run. The reasons are
+                              the ask reasons about a plan, kept because a typed
+                              path skips work-issue's own check for a weak match
+                              or a missing `Issue:` line
 
 A restart outranks a stop, and a stop outranks an ask.
 
@@ -172,6 +176,7 @@ def main():
         # `planned` is found in, and work-issue asks about these too.
         elif found == "planned" and not ISSUE_LINE.search(re.split(rb"(?m)^##\s", text)[0]):
             ask.append(f"{path} has no `Issue:` line, so it may be a draft nobody approved")
+    unchecked = list(ask)
     couplings = rows(wave_dir, "coupling.md", ["Pair", "Answer", "Evidence", "Resolution"])
     pairs = len(lanes) * (len(lanes) - 1) // 2
     if len(couplings) < pairs:
@@ -196,7 +201,7 @@ def main():
     if restart:
         print(f"restart: {'; '.join(restart)}")
     elif len(placed) < 2:
-        print(f"stop: {'; '.join(placed + held)}")
+        print(f"stop: {'; '.join(placed + held)}{' — check first: ' + '; '.join(unchecked) if unchecked else ''}")
     else:
         print(f"ask: {'; '.join(ask)}" if ask else "start")
 
