@@ -76,7 +76,7 @@ divvy-up/
 
 ## Gotchas
 
-- **It can fire on its own now, and it still stops to ask.** `work-issue` reaches it once per run, so the description has to stay where an agent can see it. Nothing dispatches until Step 4 puts the wave shape in front of you and waits.
+- **It can fire on its own now, and it still stops to ask.** `work-issue` reaches it once per run, so the description has to stay where an agent can see it. Run on its own, `divvy-up` shows you the wave shape at Step 4 and waits. A `work-issue` run answers Step 4 for you, so `divvy-up` dispatches without asking again. That answer sometimes needs no question: typing `/work-issue N` on a planned issue with nothing left to choose starts the build by itself.
 - **A plan still being shaped stops it.** Waves computed over a moving plan expire the moment it moves, so it prints the table and waits for you to settle the plan first.
 - **It defers to `agent-guild`.** In a repo that already has `.agent-guild/`, it emits its table, names `/agent-guild:job`, and dispatches nothing. The guild re-derives its own tasks from a spec, so the ownership and model columns become prose for the guild to read rather than instructions anything will execute.
 - **Ownership is per file, never per region.** Two tasks that need different parts of one file have to split the file or land in different waves. `paths_overlap` proves disjointness at the file level, and two agents racing inside one file is a merge problem no path-level check can see coming.
