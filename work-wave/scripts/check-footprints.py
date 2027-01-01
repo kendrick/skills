@@ -4,6 +4,7 @@ other and from every in-flight work-issue run, before any lane is dispatched.
 
     work-wave/scripts/check-footprints.py --lane issue-N=PATH \\
         --lane issue-M=PATH [...] [--runs DIR]
+        [--hold [--started issue-N ...] | --held issue-N ...]
     work-wave/scripts/check-footprints.py --extract PLAN
 
 Each lane runs its own work-issue in its own worktree, and each work-issue
@@ -35,6 +36,19 @@ then `OK: <n> lanes disjoint (checked <r> in-flight runs)`. Lanes print in
 ascending issue order whatever order the flags came in, so two runs over one
 wave print the same lines. <r> counts only the runs whose tables were
 compared, so a lane-named directory never adds to it.
+
+--hold is the pre-dispatch proof's: two lanes that overlap hold one of them
+instead of failing. It keeps the --started lanes, then walks the rest in issue
+order and holds each one that overlaps a lane already kept, so the choice never
+depends on flag order. Every overlapping pair with a held lane prints
+`hold: issue-B until issue-A merges — both own <paths>` after the pairs, two
+held lanes that share a file included, and the last line counts the kept lanes
+and the held ones. Two started lanes that overlap still fail, since neither can
+be held, and so does any lane that overlaps an in-flight run.
+
+--held is the post-build re-check's: it names a lane this wave held, whose
+overlaps are expected because it never ran. The lane stays in --lane, so a
+leftover run directory of its own isn't read as somebody else's run.
 
 An in-flight run without a readable, parseable table fails the proof. It
 prints `unchecked: issue-M has no ## Waves table` on stderr, and the exit is
@@ -68,7 +82,8 @@ non-item line inside a block. A plan with no marker and no table is
 Exit codes: 0 pass; 1 semantic failure, with one line per problem on stderr:
 `overlap:`, `malformed:`, `empty:`, `unchecked:`, or, under --extract,
 `unparsed:`; 3 usage or unreadable input, which covers fewer than two lanes,
-a lane named twice, a malformed --lane, an unreadable PATH or PLAN, a lane
+a lane named twice, a malformed --lane, --started without --hold, --hold with
+--held, either one naming a lane --lane doesn't, an unreadable PATH or PLAN, a lane
 plan or PLAN whose `## Waves` table won't parse, --extract combined with
 another flag, and a mistyped flag.
 
@@ -738,12 +753,24 @@ def main(argv=None):
     ap.add_argument("--lane", action="append", default=[], metavar="issue-N=PATH")
     ap.add_argument("--runs", metavar="DIR")
     ap.add_argument("--extract", metavar="PLAN")
+    ap.add_argument("--hold", action="store_true")
+    ap.add_argument("--started", action="append", default=[], metavar="issue-N")
+    ap.add_argument("--held", action="append", default=[], metavar="issue-N")
     args = ap.parse_args(argv)
+    if args.started and not args.hold:
+        ap.error("--started needs --hold")
+    if args.held and args.hold:
+        ap.error("--hold decides who is held; --held names lanes it already held")
     if args.extract is not None:
+        if args.hold or args.held:
+            ap.error("--extract runs alone")
         return run_extract(args)
 
     try:
         lanes = parse_lanes(args.lane)
+        strangers = [n for n in args.started + args.held if n not in lanes]
+        if strangers:
+            raise UsageError(f"not a --lane: {', '.join(strangers)}")
         # Read every lane file before comparing anything, so one run names
         # every unreadable footprint at once.
         claims, unreadable = {}, []
@@ -774,20 +801,36 @@ def main(argv=None):
 
     names = list(lanes)
     pairs = [(a, b) for i, a in enumerate(names) for b in names[i + 1 :]]
+    shared = {}
     for a, b in pairs:
-        for x in comparable[a]:
-            for y in comparable[b]:
-                if paths_overlap(x.entry, y.entry):
-                    problems.append(
-                        f"overlap: {x.entry} — {x.owner} owns {x.entry}, "
-                        f"{y.owner} owns {y.entry}"
-                    )
+        if a in args.held or b in args.held:
+            continue
+        hits = [
+            (x, y)
+            for x in comparable[a]
+            for y in comparable[b]
+            if paths_overlap(x.entry, y.entry)
+        ]
+        if hits and args.hold and not (a in args.started and b in args.started):
+            shared[a, b] = sorted({c.entry for hit in hits for c in hit})
+            continue
+        for x, y in hits:
+            problems.append(
+                f"overlap: {x.entry} — {x.owner} owns {x.entry}, "
+                f"{y.owner} owns {y.entry}"
+            )
+    kept = []
+    for lane in sorted(names, key=lambda n: n not in args.started):
+        if not any((k, lane) in shared or (lane, k) in shared for k in kept):
+            kept.append(lane)
 
     checked, sibling_claims, unchecked = (
         inflight_entries(args.runs, lanes) if args.runs else (0, [], [])
     )
     problems.extend(unchecked)
     for lane in names:
+        if lane in args.held:
+            continue
         for x in comparable[lane]:
             for y in sibling_claims:
                 if paths_overlap(x.entry, y.entry):
@@ -805,8 +848,12 @@ def main(argv=None):
         print(f"footprint: {lane} {_count(len(claims[lane]), 'path')}")
     for a, b in pairs:
         print(f"pair: {a} {b}")
+    for (a, b), entries in shared.items():
+        waits, first = (a, b) if b in kept else (b, a)
+        print(f"hold: {waits} until {first} merges — both own {', '.join(entries)}")
+    held = len(names) - len(kept)
     print(
-        f"OK: {len(names)} lanes disjoint "
+        f"OK: {_count(len(kept), 'lane')} disjoint{f', {held} held' if held else ''} "
         f"(checked {_count(checked, 'in-flight run')})"
     )
     return 0
