@@ -137,6 +137,8 @@ require_text "$skill" "Copy the \`hold:\` line whole into that pair's Resolution
 require_text "$skill" "\`--held issue-N\` for each lane a \`hold:\` line of \`footprint/check.txt\` holds"
 # An unread stop: answer dispatches a wave of one.
 require_text "$skill" "On \`stop: <commands>\`"
+# Otherwise a stopped wave never says which file the two plans share.
+require_text "$skill" "such as \`after 113 merges; both own src/a.py\`"
 # Unread, a weak or unapproved plan starts the moment the user types the command.
 require_text "$skill" "the reasons after \`check first:\`"
 # Without the second condition this line contradicts the stop bullet.
