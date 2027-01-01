@@ -260,6 +260,7 @@ require_text work-issue/SKILL.md "**SINCE** — the contents of \`RUN_DIR/pushed
 require_text work-issue/SKILL.md "2. the plan \`work-issue/scripts/find-plan.py --repo REPO --issue N --docs <ROOT>/docs/plans\` prints as \`given\`"
 # A glob left beside the command would let a run take the over-match anyway.
 refute_text work-issue/SKILL.md "*issue-<N>*.md"
+refute_text work-issue/SKILL.md "*-<N>-*.md"
 # A stale Known Limitation would tell a reader route 2 still over-matches.
 refute_text _maintenance/work-issue/RATIONALE.md "Route 2's globs match a number inside a longer name"
 require_text work-issue/SKILL.md "4. the plan \`work-issue/scripts/find-plan.py --repo REPO --issue N\` prints as \`planned\` or \`weak\` from the directories in \`WORK_ISSUE_PLAN_DIRS\`"

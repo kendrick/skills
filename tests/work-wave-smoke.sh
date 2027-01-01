@@ -309,6 +309,7 @@ require_text "$skill" "work-wave/scripts/find-plan.py --repo REPO --issue N\` pr
 # A glob matches issue 546's plan for issue 5, and the wave would build it.
 require_text "$skill" "2. the plan \`work-wave/scripts/find-plan.py --repo REPO --issue N --docs <ROOT>/docs/plans\` prints as \`given\`"
 refute_text "$skill" "*issue-<N>*.md"
+refute_text "$skill" "*-<N>-*.md"
 # Unchecked, a linked plan that cites no issue starts the wave and is refused later by the lane's check-plan.py.
 require_text "$skill" "3. a path linked from the issue under a \`Plan\` heading, checked with \`work-wave/scripts/find-plan.py --repo REPO --single --targets N PATH\` as route 1 checks \`--plan\`. Anything but \`issue N <path>\` refuses the wave, naming the issue and the linked path and quoting stderr."
 # Without this copy, start-or-ask.py exits 3 on every wave. A copy of PLAN[N] for a started lane would restart the wave forever once that plan is edited.

@@ -107,7 +107,7 @@ work-issue/
 └── scripts/
     ├── check-plan.py           # the mechanical half of the plan gate
     ├── check-inflight.py       # proves no run in flight owns a path this plan owns
-    ├── find-plan.py            # finds issue N's plan in WORK_ISSUE_PLAN_DIRS, ~/.claude/plans by default, and tells which issue a plan path means
+    ├── find-plan.py            # finds issue N's plan in docs/plans or the plan directories, and tells which issue a plan path means
     ├── start-or-ask.py         # decides whether Step 0 asks "Go?" or starts the run
     ├── recap.py                # prints the drafted plan's choices, where it will be saved, and what a yes grants
     ├── drive.py                # relaunches a confirmed run from outside the session until it reaches a stop that needs you
