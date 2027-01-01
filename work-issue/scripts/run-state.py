@@ -55,7 +55,7 @@ cannot administer the repo reads every setting as null), a missing key, a
 missing file, or a file that does not parse answers `full`, the second two with
 one stderr line naming the file; reading `null` as false would skip the prose
 pass on every repo the token cannot see into. DIR/full_commit_pass, an empty
-marker the run writes when the user overrules at Stop 2, forces `full` and
+marker the run writes when the user overrules at the confirmation, forces `full` and
 survives a resume. It never calls `gh` and never exits 1.
 
 `reuse-baseline` copies a work-wave baseline to --out when its base SHA and
@@ -205,6 +205,7 @@ PROBE_FIELDS = (
     ("branch_local", "bool", ()),
     ("branch_remote", "bool", ()),
     ("run_dir", "bool", ()),
+    ("draft_plan", "bool", ()),
     ("base_sha", "bool", ()),
     ("baseline", "bool", ()),
     ("base_sha_state", "enum", ("current", "not-merge-base", "not-ancestor", "absent")),
@@ -1220,7 +1221,7 @@ def null_fields(probe):
     """The fields `phase_of`'s generic null check stops on, in table order.
 
     A module-level function so `resume_checks.py invariants` and `liveness`
-    can stub it out: it reads all 42 fields, and their search splits on every
+    can stub it out: it reads every field, and their search splits on every
     field `phase_of` tests."""
     return [
         name
@@ -1369,6 +1370,13 @@ def phase_of(probe):
     if not adopted:
         if not branch_anywhere and not flag(probe, "run_dir"):
             return "0", "row 4: no branch anywhere and no run dir, so this issue is fresh"
+        # Ahead of every read of the Waves table, branch or no branch: the
+        # recap's shape line comes from divvy-up, so plan.md already holds a
+        # table nobody approved, and row 7 would build it. base_sha ends the wait:
+        # Step 1 is its first writer and runs only after a yes, and a run approved
+        # before Step 0 deleted the draft on a yes still has one beside its reports.
+        if flag(probe, "run_dir") and flag(probe, "draft_plan") and not flag(probe, "base_sha"):
+            return "0", "row 5: a drafted plan is waiting for an answer; resume at the recap"
         if flag(probe, "run_dir") and not branch_anywhere:
             # Step 0 writes plan.md's Waves table before Step 1 makes the branch,
             # so a stop between the two is a live run, not a dead one: the table
@@ -1377,7 +1385,12 @@ def phase_of(probe):
                 return "0", "row 5: the gate ran but Step 1 never created the branch; resume at the confirmation, then Step 1"
             return "0", "row 5: a run dir with no branch anywhere; move it to closed/ first"
         if branch_anywhere and not flag(probe, "has_waves"):
-            return "0", "row 6: the branch exists but plan.md has no ## Waves table; resume at the plan gate"
+            return (
+                "0",
+                "row 6: the branch exists but plan.md has no ## Waves table; resume at the plan "
+                "gate, or, where plan.md is missing, move the run dir to closed/ and run Step 0 "
+                "from item 2",
+            )
         # Step 1 ends by writing base_sha and baseline.txt, and every later gate
         # reads them. A run that stopped inside Step 1 has the branch and the Waves
         # table and none of the reports, which used to read as "resume at wave 0"
@@ -2021,6 +2034,13 @@ def g_run_dir(ctx):
     """RUN_DIR exists. Read, never created: a probe that made it would turn a
     fresh issue into row 5's dead run."""
     return ctx.run_dir.is_dir()
+
+
+@gatherer("draft_plan")
+def g_draft_plan(ctx):
+    """Whether this run's drafted plan is on disk. The recap is owed only while
+    `base_sha` is absent, since a run approved earlier can still hold a draft."""
+    return ctx.path("draft-plan.md").is_file()
 
 
 @gatherer("base_sha")

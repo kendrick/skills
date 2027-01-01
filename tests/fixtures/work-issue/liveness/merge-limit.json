@@ -2436,7 +2436,7 @@
     },
     {
       "name": "no-run-dir-no-run-dir-files",
-      "cite": "resume.md Probes: `has_waves`, `base_sha`, `baseline`, `self_reviews`, `build_final`, `redteam_rounds`, `triage_rounds`, `repair_reports`, `trigger_fired`, `conflict`, and `adopted` each read a file under RUN_DIR; run_dir: RUN_DIR exists",
+      "cite": "resume.md Probes: `draft_plan`, `has_waves`, `base_sha`, `baseline`, `self_reviews`, `build_final`, `redteam_rounds`, `triage_rounds`, `repair_reports`, `trigger_fired`, `conflict`, and `adopted` each read a file under RUN_DIR; run_dir: RUN_DIR exists",
       "if": [
         [
           "run_dir",
@@ -2445,6 +2445,11 @@
         ]
       ],
       "then": [
+        [
+          "draft_plan",
+          "==",
+          false
+        ],
         [
           "has_waves",
           "==",

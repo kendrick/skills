@@ -3,6 +3,7 @@
   "branch_local": true,
   "branch_remote": false,
   "run_dir": true,
+  "draft_plan": false,
   "base_sha": false,
   "baseline": false,
   "base_sha_state": "absent",
