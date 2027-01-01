@@ -263,6 +263,9 @@ require_text "$ledger" "| 81 | A lane counts as started only when its \`work-iss
 require_text "$ledger" "| 82 | A restart renames WAVE_DIR before it deletes anything"
 require_text "$ledger" "| 83 | Step 1's own repair of a plan refreshes the wave's copy"
 require_text "$ledger" "| 84 | \`wave-order.json\` ends a restart as a terminal outcome"
+# Without rows 85 and 86, the globs look simpler and the linked-plan check looks redundant.
+require_text "$ledger" "| 85 | Route 2 runs the shared lookup"
+require_text "$ledger" "| 86 | A plan linked from the issue is checked as a pair"
 require_text _maintenance/work-wave/EVALS.md "### 19. An Edited Plan Restarts the Wave"
 refute_text "$skill" "every lane's current HEAD"
 refute_text "$ledger" "**The Resume table is prose the orchestrator walks by hand.**"
@@ -303,6 +306,11 @@ require_text "$skill" "On \`start\`, end the message with \"Starting.\""
 require_text "$skill" "run \`divvy-up <path>\` after the wave merges"
 # Without this search, an issue whose plan sits only in the plan directory refuses the wave.
 require_text "$skill" "work-wave/scripts/find-plan.py --repo REPO --issue N\` prints"
+# A glob matches issue 546's plan for issue 5, and the wave would build it.
+require_text "$skill" "2. the plan \`work-wave/scripts/find-plan.py --repo REPO --issue N --docs <ROOT>/docs/plans\` prints as \`given\`"
+refute_text "$skill" "*issue-<N>*.md"
+# Unchecked, a linked plan that cites no issue starts the wave and is refused later by the lane's check-plan.py.
+require_text "$skill" "3. a path linked from the issue under a \`Plan\` heading, checked with \`work-wave/scripts/find-plan.py --repo REPO --single --targets N PATH\` as route 1 checks \`--plan\`. Anything but \`issue N <path>\` refuses the wave, naming the issue and the linked path and quoting stderr."
 # Without this copy, start-or-ask.py exits 3 on every wave. A copy of PLAN[N] for a started lane would restart the wave forever once that plan is edited.
 require_text "$skill" "Then copy the file Step 1 proves each lane on, byte for byte, to \`WAVE_DIR/plans/issue-<N>.md\`, before any later step reads a plan: the lane's \`RUN_DIR/plan.md\` where the lane is already started (item 4), else PLAN[N]"
 # work-issue archives a tableless, branchless run and builds PLAN[N], so counting it as started proves the wrong plan.
@@ -2774,6 +2782,8 @@ fp_expect "a mixed list" 0 "$(printf 'issue 113\nissue 114 %s\nno-issue %s' "$fp
 fp_expect "a plan only in the plan directory" 0 "planned $fp/plans/for-114.md" --issue 114
 # The --plan N=PATH pair check: a plan for another issue has to be refused.
 fp_expect "another issue's plan" 1 "" --single --targets 113 "$fp/plans/for-114.md"
+# Route 3 relies on this: a number passed beside a plan that cites nothing still fails.
+fp_expect "a plan that cites no issue" 1 "" --single --targets 5 "$fp/loose.md"
 
 # --- gate-lane.py: Step 5's route and gate record (#410). Routed by hand, a
 # build report with a pull request and a relative worktree matched two table

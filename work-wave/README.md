@@ -74,8 +74,8 @@ A plan path counts as the issue the plan is for. A plan that cites no issue can'
 Each issue needs a plan, found the way `work-issue` finds one. The wave takes the first of these that turns one up:
 
 1. A plan path in the arguments, or `--plan N=PATH`. The wave refuses a `--plan` file that is for another issue or repository, or that cites no issue.
-2. `docs/plans/` in this repo.
-3. A path the issue links under a `Plan` heading.
+2. `docs/plans/` in this repo. A file there with an `Issue:` line matches only the issue that line names. A file without one matches issue N when N stands alone in the filename, outside a leading date, and the text cites N.
+3. A path the issue links under a `Plan` heading. The wave refuses a linked plan that cites no issue, or that is for another issue or repository.
 4. The plan directories in `WORK_ISSUE_PLAN_DIRS`, a colon-separated list. Unset, it means `~/.claude/plans` where that exists. Set to the empty string, it turns this search off.
 
 `--lane-model fable` runs the lanes on `fable` instead of the default `opus`. `--review-loop[=<comment>]` goes on every lane's `work-issue` run, so each lane posts the comment on its pull request after every push and keeps repairing past the usual review round cap, until the reviewer clears it or the review budget or poll cap stops it. The comment defaults to `@codex review`. `--auto-budget <ratio>`, `--defer-after <k>`, and `--repair-class <class>` go on every lane's `work-issue` run too, so a lane rules on its own budget stops, late triage rounds, and failed red-team rounds where it would otherwise wait for you. Any of the three you leave out takes the lane default, which makes the full set `--auto-budget 4.0 --defer-after 3 --repair-class unowned-write`. A lane writes each ruling to `policy.log` in its run directory, and `lane-policy.py` copies those lines into the wave's `facts/wave.md` as each lane reports. `--dry-run` runs every step through the message, then dispatches nothing, makes no worktree, and pushes nothing. To resume, type the same invocation again, plan paths included. The run works out where it stopped from what's on disk, down to which returned lanes it had finished checking.
@@ -89,7 +89,7 @@ work-wave/
 │   ├── lane-brief.md           # the prompt each lane receives, and the report contract it returns
 │   └── merge-test.md           # the scratch-tree merge test, its four trigger points, and why a linked worktree
 └── scripts/
-    ├── find-plan.py            # copied from work-issue: sorts the arguments into issues and plans, and searches the plan directories
+    ├── find-plan.py            # copied from work-issue: sorts the arguments into issues and plans, and searches docs/plans/ and the plan directories
     ├── start-or-ask.py         # decides whether Step 3 starts the wave, asks "Go?", or restarts on an edited plan
     ├── check-footprints.py     # extracts each lane's footprint from its plan, proves the footprints disjoint, and lists the pairs to answer for coupling
     ├── check-worktrees.py      # Step 3's collision check: refuses a lane whose worktree path exists, but not a started lane's own tree, mid-rebase included

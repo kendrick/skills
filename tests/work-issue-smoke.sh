@@ -245,9 +245,9 @@ require_text work-issue/SKILL.md "**BASE_SHA** — \`git merge-base origin/<DEFA
 require_text work-issue/SKILL.md "**SINCE** — the contents of \`RUN_DIR/pushed_at\`"
 
 # --- Where the plan comes from. SKILL.md's PLAN bullet is the only place the
-# five routes are written down, and only route 4 is a script: nothing globs
-# `docs/plans` but the prose, so a quiet edit to the search path changes what
-# the skill resolves with nothing to catch it. Issue #112: a plan kept outside
+# five routes are written down. Routes 2 and 4 run find-plan.py, but only the
+# prose says to, so a quiet edit to a command changes what the skill resolves
+# with nothing to catch it. Issue #112: a plan kept outside
 # the working tree used to reach a run through route 1 or route 3 alone, and
 # the silent fall-through to the conversation is what costs a resume. Issue
 # #142 added route 4, `find-plan.py` over `WORK_ISSUE_PLAN_DIRS`, so the
@@ -256,7 +256,12 @@ require_text work-issue/SKILL.md "**SINCE** — the contents of \`RUN_DIR/pushed
 # Pinned positively, because a refute passes just as happily on a file that
 # dropped the whole bullet. ---
 
-require_text work-issue/SKILL.md "2. \`<ROOT>/docs/plans/*issue-<N>*.md\` or \`<ROOT>/docs/plans/*-<N>-*.md\`, newest by name"
+# Without this command, route 2 has no rule that keeps issue 546's plan away from issue 5.
+require_text work-issue/SKILL.md "2. the plan \`work-issue/scripts/find-plan.py --repo REPO --issue N --docs <ROOT>/docs/plans\` prints as \`given\`"
+# A glob left beside the command would let a run take the over-match anyway.
+refute_text work-issue/SKILL.md "*issue-<N>*.md"
+# A stale Known Limitation would tell a reader route 2 still over-matches.
+refute_text _maintenance/work-issue/RATIONALE.md "Route 2's globs match a number inside a longer name"
 require_text work-issue/SKILL.md "4. the plan \`work-issue/scripts/find-plan.py --repo REPO --issue N\` prints as \`planned\` or \`weak\` from the directories in \`WORK_ISSUE_PLAN_DIRS\`"
 require_text work-issue/SKILL.md "no letter or digit touches it"
 # Without this call in Step 0, a plan path passed alone never resolves to its issue.
@@ -567,6 +572,40 @@ fp_run WORK_ISSUE_PLAN_DIRS="/nonexistent-$$" --
 fp_expect "missing directory" 3 "" "not a directory: /nonexistent-$$"
 fp_run -- --issue x
 fp_expect "bad issue" 3 ""
+
+# --- find-plan.py --docs: route 2's lookup in the repository's own docs/plans.
+# Its old globs gave issue 5 the plan for 546, and a typed command built it (#556). ---
+dp="$tmp/docs-plans" && mkdir -p "$dp"
+docs_expect() {
+  local what="$1" issue="$2" want="$3" status=0 out
+  out="$(work-issue/scripts/find-plan.py --repo you/app --issue "$issue" --docs "$dp" 2>"$tmp/docs.err")" || status=$?
+  [[ "$status" == 0 && "$out" == "$want" ]] || {
+    echo "find-plan --docs, $what: exit $status, printed '$out', wanted '$want': $(cat "$tmp/docs.err")" >&2
+    exit 1
+  }
+}
+printf '# Plan\n\nIssue: you/app#546\n\nFollows #5.\n' >"$dp/issue-546-login.md"
+docs_expect "another issue's plan whose number starts with N" 5 "unplanned"
+docs_expect "the issue its header names" 546 "given $dp/issue-546-login.md"
+printf '# Plan\n\nFollows #5.\n' >"$dp/issue-5-login.md" && rm "$dp/issue-546-login.md"
+docs_expect "N alone in the filename, cited, with no header" 5 "given $dp/issue-5-login.md"
+printf '# Plan\n\nCloses #12.\n' | tee "$dp/2026-12-29-export.md" >"$tmp/dated.md"
+docs_expect "N only in the leading date" 12 "unplanned"
+cp "$tmp/dated.md" "$dp/2026-11-29-12-export.md"
+docs_expect "N after the leading date" 12 "given $dp/2026-11-29-12-export.md"
+cp "$tmp/dated.md" "$dp/2026-12-30-12-export.md"
+cp "$tmp/dated.md" "$dp/2026-12-30-12-export.v1.md"
+docs_expect "the newest by name, superseded drafts aside" 12 "given $dp/2026-12-30-12-export.md"
+# In the repository's own directory, only a header makes a plan somebody else's.
+printf '# Plan\n\nSee https://github.com/them/lib for #31.\n' >"$dp/issue-31.md"
+docs_expect "a plan that links to another repository" 31 "given $dp/issue-31.md"
+printf '# Plan\n\nIssue: them/lib#32\n' >"$dp/issue-32.md"
+docs_expect "a plan whose header names another repository" 32 "unplanned"
+dp="$tmp/no-such-dir"
+docs_expect "a repository with no docs/plans" 5 "unplanned"
+status=0
+work-issue/scripts/find-plan.py --repo you/app --docs "$tmp" --targets 5 >/dev/null 2>&1 || status=$?
+[[ "$status" == 3 ]] || { echo "find-plan --docs with --targets should exit 3, got $status" >&2; exit 1; }
 
 # --- find-plan.py --targets: which issue each argument means. ---
 fp_reset
