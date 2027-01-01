@@ -92,7 +92,7 @@ require_file "$fixtures/handback/midrun-build.txt"
 
 require_text "$skill" "name: work-wave"
 require_text "$skill" 'description: "Run N GitHub issues at once, one work-issue run per issue in its own worktree, with the footprints proved disjoint, the cross-lane coupling question answered and recorded, the merge order fixed, and the branches merged together and verified before any lane opens a pull request. Use ONLY when the user explicitly invokes work-wave. It never plans an issue, never merges one, and never advances a single issue: for one issue, use work-issue."'
-require_text "$skill" "argument-hint: '<issue> <issue> [<issue>...] [--plan N=PATH ...] [--lane-model opus|fable] [--review-loop[=<comment>]] [--auto-budget <ratio>] [--defer-after <k>] [--repair-class <class>] [--dry-run]'"
+require_text "$skill" "argument-hint: '<issue | plan path> <issue | plan path> [...] [--plan N=PATH ...] [--lane-model opus|fable] [--review-loop[=<comment>]] [--auto-budget <ratio>] [--defer-after <k>] [--repair-class <class>] [--dry-run]'"
 require_text "$skill" "disable-model-invocation: true"
 
 # --- The steps. A dropped heading is a dropped step, and the resume table
@@ -252,6 +252,18 @@ require_text "$skill" "Before the report, probe as the Resume section runs it an
 # left-the-merge-set case Step 8 and row 11 both carry (#414).
 require_text "$merge_test" "or that record merged a lane that has since left the merge set"
 require_text "$ledger" "| 77 | Steps 7 and 8 read the resume probe's \`phase\` for the base check and the HEAD check."
+# Without row 78, the copied lookup reads as duplication to fold back into prose.
+require_text "$ledger" "| 78 | Arguments and plans are read by a copy of \`work-issue\`'s \`find-plan.py\`"
+# Without row 79, starting with no question reads as a dropped safety step.
+require_text "$ledger" "| 79 | A wave with every plan settled and no open choice starts without \"Go?\""
+# Without row 80, deleting WAVE_DIR looks like lost state rather than a stale proof.
+require_text "$ledger" "| 80 | A plan edited after the wave read it restarts the wave"
+# Without rows 81 to 84, each rule reads as one step too many and gets simplified away.
+require_text "$ledger" "| 81 | A lane counts as started only when its \`work-issue\` run would build its own copy"
+require_text "$ledger" "| 82 | A restart renames WAVE_DIR before it deletes anything"
+require_text "$ledger" "| 83 | Step 1's own repair of a plan refreshes the wave's copy"
+require_text "$ledger" "| 84 | \`wave-order.json\` ends a restart as a terminal outcome"
+require_text _maintenance/work-wave/EVALS.md "### 19. An Edited Plan Restarts the Wave"
 refute_text "$skill" "every lane's current HEAD"
 refute_text "$ledger" "**The Resume table is prose the orchestrator walks by hand.**"
 require_text "$ledger" "| 51 | The Resume table is executable"
@@ -274,8 +286,43 @@ require_text "$skill" "a \`refused\` or \`failed\` report may carry a null \`wor
 
 # Fewer than two issues is work-issue's job, and a plan held only in the
 # conversation is unreachable from a fresh lane subagent.
-require_text "$skill" "Fewer than two stops the run with \"one issue is \`work-issue N\`\"."
-require_text "$skill" "Its route 4—the plan held in the conversation—is unreachable from a fresh subagent"
+require_text "$skill" "Fewer than two issues stops the run and prints one command per item"
+require_text "$skill" "Its route 5—the plan held in the conversation—is unreachable from a fresh subagent"
+
+# Without this call, a plan path typed as an argument is never sorted into a lane or set aside.
+require_text "$skill" "work-wave/scripts/find-plan.py --repo REPO --targets"
+# Without the pair check, another issue's plan passed as --plan reaches the lane before anyone notices.
+require_text "$skill" "work-wave/scripts/find-plan.py --repo REPO --single --targets N PATH"
+# Without this call, nothing decides between asking and starting.
+require_text "$skill" "work-wave/scripts/start-or-ask.py --wave-dir WAVE_DIR"
+# A rewritten Answer would let a resumed wave start without showing the choice made in it.
+require_text "$skill" "leave its Answer \`unclear\`"
+# Without this, a wave with nothing to ask still waits for a yes.
+require_text "$skill" "On \`start\`, end the message with \"Starting.\""
+# A plan set aside has no lane, so without the command nobody knows it still has to run.
+require_text "$skill" "run \`divvy-up <path>\` after the wave merges"
+# Without this search, an issue whose plan sits only in the plan directory refuses the wave.
+require_text "$skill" "work-wave/scripts/find-plan.py --repo REPO --issue N\` prints"
+# Without this copy, start-or-ask.py exits 3 on every wave. A copy of PLAN[N] for a started lane would restart the wave forever once that plan is edited.
+require_text "$skill" "Then copy the file Step 1 proves each lane on, byte for byte, to \`WAVE_DIR/plans/issue-<N>.md\`, before any later step reads a plan: the lane's \`RUN_DIR/plan.md\` where the lane is already started (item 4), else PLAN[N]"
+# work-issue archives a tableless, branchless run and builds PLAN[N], so counting it as started proves the wrong plan.
+require_text "$skill" "An \`issue-N/\` for an N in ISSUES is a lane already started when it holds a \`plan.md\` and either that file has a \`## Waves\` heading or the branch \`issue-N\` exists, locally or on origin."
+# Without the copy, Step 1's own repair reads as somebody's edit and restarts the wave.
+require_text "$skill" "copy the repaired file over \`WAVE_DIR/plans/issue-<N>.md\`, then run \`--extract\` again"
+# Without the cmp, that same copy would bless an edit the wave never read.
+require_text "$skill" "On exit 1, somebody else edited the plan after the wave read it: repair nothing and take Step 3's restart now."
+# Step 3 compares a started lane's plan with the run's copy, so a repair made only in the run's copy asks about an edit nobody made.
+require_text "$skill" "- On exit 0, copy the repaired file over PLAN[N] first, then over the wave's copy."
+# Copied over regardless, the repair would overwrite the user's own edit.
+require_text "$skill" "- On exit 1, somebody edited PLAN[N] after the run copied it: leave PLAN[N] as it is, and Step 3 asks about that edit."
+# Passing the wave's copy as --lane would hide every edit made since the wave read the plan.
+require_text "$skill" "a copy compared with itself always matches"
+# Left in place, the old order.md brings Step 0's resume probe straight back to Step 3 with the stale proof. The start-or-ask.py cases run the command line itself.
+require_text "$skill" "On \`restart: <reasons>\`, print the reasons, move WAVE_DIR aside and delete it with the line below, and run Step 0 again"
+# Deleted in place, an interrupted restart left the old check.txt and order.md for the new wave to start on.
+refute_text "$skill" "delete WAVE_DIR"
+# Asked first, the user answers questions about a plan that has since changed.
+require_text "$skill" "Act on a \`restart\` or an exit 3 before any \`ask\` row reaches the user"
 
 # The skill ends by handing a human the merge order, and merges nothing itself.
 require_text "$skill" "\"a human merges, in this order\""
@@ -329,6 +376,10 @@ require_text "$brief" "In the repoll phase, run the publish-phase line above unc
 require_text "$brief" "- \`{{PHASE}}\` — \`build\` at Step 4, \`publish\` at Step 7, \`repoll\` at Step 8's re-poll."
 # A failed gh check writes no gate record, so resume runs it again rather than reading a record that says none.
 require_text "$skill" "the wave stops with no gate record for that report"
+
+# A wave with nothing open starts from the typed command, so a lane told the user was asked would be told something false.
+require_text "$brief" "work-issue's Step 0 confirmation has been answered for this wave, by the user's yes or by the command they typed."
+refute_text "$brief" "has been put to the user"
 
 # A lane that ends its turn with background workers running hands back a wave nobody gated, as issue-165's lane did in #198.
 require_text "$brief" "Do not end your turn while any worker or repair dispatch you made is outstanding."
@@ -1330,6 +1381,12 @@ cmp work-issue/scripts/resume_checks.py "$checks" || {
   exit 1
 }
 
+# find-plan.py carries no marked block, so repo-docs-smoke.sh can't see it drift.
+cmp work-issue/scripts/find-plan.py work-wave/scripts/find-plan.py || {
+  echo "work-wave/scripts/find-plan.py has drifted from work-issue/scripts/find-plan.py; fix the upstream, then cp it across" >&2
+  exit 1
+}
+
 # Runs the vendored checker, capturing stdout, stderr, and the exit code apart.
 resume_checks() {
   set +e
@@ -1387,6 +1444,21 @@ expect_status 0 "crash-points over wave-order.json"
   echo "crash-points over wave-order.json should cover rows 1-12, got: $out stderr: $err" >&2
   exit 1
 }
+
+# No checker compares an effect with SKILL.md's Done when, so a step that gains
+# an artifact or an ending can leave the model describing the old one.
+python3 - "$wave_model" <<'PY' || exit 1
+import json, sys
+model = json.load(open(sys.argv[1]))
+effects = {e["step"]: e for e in model["effects"]}
+if "plans/" not in effects[0]["done_when"]:
+    sys.exit("wave-order.json: Step 0's done_when lacks the plan copies")
+for step in (1, 3):
+    if not any(o["name"].startswith("restarted:") and o.get("terminal") for o in effects[step]["outcomes"]):
+        sys.exit(f"wave-order.json: Step {step} has no restarted outcome")
+if "restart" not in [s["name"] for s in model["sequences"]]:
+    sys.exit("wave-order.json: no sequence replays a restart")
+PY
 
 # --- The four PR #141 holes as falsifiers (ledger row 51). Each copies work-wave/
 # outside any repo, rewrites the copy's wave-state.py with ast to reintroduce
@@ -1538,7 +1610,7 @@ cat >"$tmp/subpaths.py" <<'PY'
 import json, re, sys
 
 skill, model_path = sys.argv[1], sys.argv[2]
-WORLD = {"branch", "commit", "origin", "lane-run-dir", "closed"}
+WORLD = {"branch", "commit", "origin", "lane-run-dir", "closed", "aside"}
 bullet = next(l for l in open(skill).read().split("\n") if l.startswith("- **WAVE_DIR**"))
 listed = re.findall(r"`([^`]+)`", bullet.split("Subpaths:")[1].split("A finished wave")[0])
 problems = []
@@ -2435,6 +2507,273 @@ for f in "$skill" "$oscript"; do
   refute_text "$f" "whose \`After\` names"
   refute_text "$f" "renumber"
 done
+
+# --- start-or-ask.py, run for real. A wrong "start" dispatches every lane with
+# nobody asked, so each case changes one thing from the wave that starts. ---
+# The script reads the repository from WAVE_DIR's path, so the fixture is a real
+# one, with an origin the branch cases can push to and then break.
+so_repo="$tmp/so-repo"
+so_common="$so_repo/.git"
+so="$so_common/work-wave/wave-7-8"
+git init -q --bare "$tmp/so-origin.git"
+git init -q -b main "$so_repo"
+git -C "$so_repo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m init
+git -C "$so_repo" remote add origin "$tmp/so-origin.git"
+git -C "$so_repo" push -q origin main
+git -C "$so_repo" fetch -q origin
+mkdir -p "$so/plans"
+printf '# Plan\n\nIssue: you/app#7\n\n## Task 1\n\nBuild it.\n' >"$so/plans/issue-7.md"
+printf '# Plan\n\nIssue: you/app#8\n\n## Task 1\n\nBuild it.\n' >"$so/plans/issue-8.md"
+cp "$so/plans/issue-7.md" "$tmp/so-7.md"
+cp "$so/plans/issue-8.md" "$tmp/so-8.md"
+so_coupling() {
+  printf '| Pair | Answer | Evidence | Resolution |\n|---|---|---|---|\n| issue-7 issue-8 | %s | read both | %s |\n' "$1" "$2" >"$so/coupling.md"
+}
+so_order() {
+  printf '| Order | Lane | After | Why |\n|---|---|---|---|\n| 1 | issue-7 | — | no coupling |\n| %s | issue-8 | — | no coupling |\n' "$1" >"$so/order.md"
+}
+so_expect() {
+  local name="$1" want_status="$2" want="$3" status=0 out
+  shift 3
+  out="$(work-wave/scripts/start-or-ask.py --wave-dir "$so" "$@" 2>"$tmp/so.err")" || status=$?
+  [[ "$status" == "$want_status" && "$out" == "$want" ]] || {
+    echo "start-or-ask $name: exit $status, printed: $out" >&2
+    echo "  wanted exit $want_status: $want" >&2
+    cat "$tmp/so.err" >&2
+    exit 1
+  }
+}
+so_7=(--lane "issue-7=planned:$tmp/so-7.md")
+so_8=(--lane "issue-8=given:$tmp/so-8.md")
+
+so_coupling independent none
+so_order 2
+so_expect "every plan settled" 0 "start" "${so_7[@]}" "${so_8[@]}"
+so_expect "a weak match" 0 "ask: issue-8's plan is a weak match, so check that $tmp/so-8.md is this repository's" \
+  "${so_7[@]}" --lane "issue-8=weak:$tmp/so-8.md"
+so_expect "a dry run" 0 "ask: --dry-run shows the question and starts nothing" "${so_7[@]}" "${so_8[@]}" --dry-run
+
+so_coupling unclear "ask: which loads first?"
+so_expect "an ask row" 0 "ask: the coupling of issue-7 issue-8 is the user's call" "${so_7[@]}" "${so_8[@]}"
+# order.py builds an `ask` row as `none` whatever its Answer says.
+so_coupling "directional 7→8" "ask: does 8 read it?"
+so_expect "an ask row with another answer" 0 "ask: the coupling of issue-7 issue-8 is the user's call" "${so_7[@]}" "${so_8[@]}"
+# Settling the row must not turn a resumed wave into one that starts by itself.
+so_coupling unclear none
+so_expect "an ask row since settled" 0 "ask: the coupling of issue-7 issue-8 is the user's call" "${so_7[@]}" "${so_8[@]}"
+so_coupling Unclear none
+so_expect "an Answer with a capital" 0 "ask: the coupling of issue-7 issue-8 is the user's call" "${so_7[@]}" "${so_8[@]}"
+# A pair nobody answered for has no row to read as `unclear`.
+printf '| Pair | Answer | Evidence | Resolution |\n|---|---|---|---|\n' >"$so/coupling.md"
+so_expect "a pair with no row" 3 "" "${so_7[@]}" "${so_8[@]}"
+grep -qF "coupling.md answers 0 of 1 lane pairs" "$tmp/so.err" || {
+  echo "start-or-ask a pair with no row: stderr names no counts: $(cat "$tmp/so.err")" >&2
+  exit 1
+}
+so_coupling "directional 7→8" "hold: issue-8 until issue-7 merges"
+so_order held
+so_expect "a held lane" 0 "ask: issue-8 is held" "${so_7[@]}" "${so_8[@]}"
+so_coupling independent none
+so_order 2
+
+# Below the first `##` the line is an example of the format, not a header.
+printf '# Plan for #7\n\n## Task 1\n\nIssue: you/app#7\n' >"$tmp/so-draft.md"
+cp "$tmp/so-draft.md" "$so/plans/issue-7.md"
+so_expect "found by its filename alone" 0 "ask: $tmp/so-draft.md has no \`Issue:\` line, so it may be a draft nobody approved" \
+  --lane "issue-7=planned:$tmp/so-draft.md" "${so_8[@]}"
+so_expect "given, with no header" 0 "start" --lane "issue-7=given:$tmp/so-draft.md" "${so_8[@]}"
+
+# A dry run leaves check.txt and coupling.md behind, and they describe the plan
+# as it was. Asking would put that stale proof in front of the user.
+so_expect "a plan edited after the wave read it" 0 "restart: $tmp/so-7.md is not the plan the wave read for issue-7" \
+  "${so_7[@]}" "${so_8[@]}" --dry-run
+# A lane whose run started before the wave read its plans was proved on the
+# run's copy, so the wave's copy starts out equal to it.
+so_run="$so_common/work-issue/issue-7"
+mkdir -p "$so_run"
+cp "$tmp/so-7.md" "$so/plans/issue-7.md"
+{ cat "$tmp/so-7.md"; printf '\n## Waves\n\n| Wave |\n'; } >"$so_run/plan.md"
+so_expect "a started lane" 0 "start" "${so_7[@]}" "${so_8[@]}"
+printf '# Plan\n\nIssue: you/app#7\n\n## Task 1\n\nBuild it differently.\n' >"$tmp/so-edited.md"
+so_expect "a started lane whose plan was edited" 0 "ask: $tmp/so-edited.md changed after issue-7's run copied it, and that run builds the copy" \
+  --lane "issue-7=planned:$tmp/so-edited.md" "${so_8[@]}"
+# A dry run, an edit, then `work-issue 7`: the run copies the edited plan, so
+# the source and the run agree while the wave's proof describes the old text.
+{ cat "$tmp/so-edited.md"; printf '\n## Waves\n\n| Wave |\n'; } >"$so_run/plan.md"
+so_expect "a run that began on an edited plan" 0 "restart: $so_run/plan.md is not the plan the wave read for issue-7" \
+  --lane "issue-7=planned:$tmp/so-edited.md" "${so_8[@]}"
+# The restart copies the run's file, table included, and must not restart again.
+{ cat "$tmp/so-7.md"; printf '\n## Waves\n\n| Wave |\n'; } >"$so_run/plan.md"
+cp "$so_run/plan.md" "$so/plans/issue-7.md"
+so_expect "a started lane after the restart" 0 "start" "${so_7[@]}" "${so_8[@]}"
+
+sed 's/Build it/Guild it/' "$tmp/so-7.md" >"$tmp/so-same-length.md"
+so_expect "a started lane whose plan kept its length" 0 "ask: $tmp/so-same-length.md changed after issue-7's run copied it, and that run builds the copy" \
+  --lane "issue-7=planned:$tmp/so-same-length.md" "${so_8[@]}"
+# A plan cut short is still the copy's opening, but the run builds the rest.
+printf '# Plan\n\nIssue: you/app#7\n' >"$tmp/so-cut.md"
+so_expect "a started lane whose plan was cut short" 0 "ask: $tmp/so-cut.md changed after issue-7's run copied it, and that run builds the copy" \
+  --lane "issue-7=planned:$tmp/so-cut.md" "${so_8[@]}"
+{ cat "$tmp/so-7.md"; printf '\n## Waves\n\n| Wave |\n\n## Task 2\n\nMore.\n'; } >"$so_run/plan.md"
+cp "$so_run/plan.md" "$so/plans/issue-7.md"
+so_expect "a run copy holding a task the plan dropped" 0 "ask: $tmp/so-7.md changed after issue-7's run copied it, and that run builds the copy" \
+  "${so_7[@]}" "${so_8[@]}"
+
+# Without a table, work-issue builds the run's copy only where issue-7 exists.
+# With no branch it archives the run and starts over from the edited plan, so an
+# `ask` here would promise the older copy and the lane would build the edit.
+cp "$tmp/so-7.md" "$so/plans/issue-7.md"
+cp "$tmp/so-7.md" "$so_run/plan.md"
+so_edited_7=(--lane "issue-7=planned:$tmp/so-edited.md")
+so_asks="ask: $tmp/so-edited.md changed after issue-7's run copied it, and that run builds the copy"
+so_expect "a tableless copy with no branch" 0 "restart: $tmp/so-edited.md is not the plan the wave read for issue-7" \
+  "${so_edited_7[@]}" "${so_8[@]}"
+git -C "$so_repo" branch issue-7
+so_expect "a tableless copy with a local branch" 0 "$so_asks" "${so_edited_7[@]}" "${so_8[@]}"
+git -C "$so_repo" push -q origin issue-7
+git -C "$so_repo" branch -q -D issue-7
+git -C "$so_repo" update-ref -d refs/remotes/origin/issue-7
+so_expect "a tableless copy with the branch only on origin" 0 "$so_asks" "${so_edited_7[@]}" "${so_8[@]}"
+git -C "$so_repo" push -q origin --delete issue-7
+# Taking silence for "no branch" would pick a plan on a dropped connection.
+git -C "$so_repo" remote set-url origin "$tmp/so-no-origin.git"
+so_expect "a tableless copy and an origin that can't answer" 3 "" "${so_edited_7[@]}" "${so_8[@]}"
+grep -qF "git ls-remote --exit-code --heads origin issue-7: exit 128" "$tmp/so.err" || {
+  echo "start-or-ask an origin that can't answer: stderr names no command: $(cat "$tmp/so.err")" >&2
+  exit 1
+}
+# work-issue's has_waves allows the indent. A table settles it without git, so
+# the broken origin must not matter.
+{ cat "$tmp/so-7.md"; printf '\n  ## Waves\n\n| Wave |\n'; } >"$so_run/plan.md"
+so_expect "an indented table heading" 0 "$so_asks" "${so_edited_7[@]}" "${so_8[@]}"
+git -C "$so_repo" remote set-url origin "$tmp/so-origin.git"
+rm -r "$so_run"
+
+# --- Step 1's repair of a plan's ownership lines, then Step 3's restart, each
+# interrupted where it can be. The restart runs SKILL.md's own command line. ---
+so_wave_phase() {
+  python3 work-wave/scripts/wave-state.py probe --wave-dir "$so" --root "$so_repo" --default main >"$tmp/so-probe.json"
+  python3 work-wave/scripts/wave-state.py phase --probe "$tmp/so-probe.json"
+}
+so_expect_phase() {
+  local got
+  got="$(so_wave_phase)"
+  [[ "$got" == "$2"* ]] || { echo "wave-state $1: wanted $2, got $got" >&2; exit 1; }
+}
+printf '# Plan\n\nIssue: you/app#7\n\n## Task 1\n\nFiles: the src a file (new thing)\n' >"$tmp/so-7.md"
+cp "$tmp/so-7.md" "$so/plans/issue-7.md"
+if work-wave/scripts/check-footprints.py --extract "$tmp/so-7.md" >/dev/null 2>&1; then
+  echo "--extract should refuse the ownership line Step 1 repairs" >&2
+  exit 1
+fi
+cmp "$tmp/so-7.md" "$so/plans/issue-7.md"
+printf '# Plan\n\nIssue: you/app#7\n\n## Task 1\n\nFiles: `src/a.py`\n' >"$tmp/so-7.md"
+# Interrupted before the copy, the wave can't tell its own repair from an edit.
+so_expect "a repair interrupted before its copy" 0 "restart: $tmp/so-7.md is not the plan the wave read for issue-7" "${so_7[@]}" "${so_8[@]}"
+cp "$tmp/so-7.md" "$so/plans/issue-7.md"
+[[ "$(work-wave/scripts/check-footprints.py --extract "$tmp/so-7.md")" == "src/a.py" ]]
+so_expect "a repaired plan copied back" 0 "start" "${so_7[@]}" "${so_8[@]}"
+# A started lane is repaired in its run's copy, and its plan follows.
+cp "$tmp/so-7.md" "$tmp/so-fixed.md"
+printf '# Plan\n\nIssue: you/app#7\n\n## Task 1\n\nFiles: the src a file (new thing)\n' >"$tmp/so-broken.md"
+git -C "$so_repo" branch issue-7
+mkdir -p "$so_run"
+cp "$tmp/so-broken.md" "$tmp/so-7.md"
+cp "$tmp/so-broken.md" "$so/plans/issue-7.md"
+cp "$tmp/so-fixed.md" "$so_run/plan.md"
+cp "$tmp/so-fixed.md" "$tmp/so-7.md"
+so_expect "a started lane's repair interrupted before the wave's copy" 0 "restart: $so_run/plan.md is not the plan the wave read for issue-7" "${so_7[@]}" "${so_8[@]}"
+cp "$tmp/so-fixed.md" "$so/plans/issue-7.md"
+so_expect "a started lane's repair copied to its plan" 0 "start" "${so_7[@]}" "${so_8[@]}"
+{ cat "$tmp/so-broken.md"; printf '\nAlso drop the cache.\n'; } >"$tmp/so-7.md"
+so_expect "a started lane's repair beside somebody's edit" 0 "ask: $tmp/so-7.md changed after issue-7's run copied it, and that run builds the copy" "${so_7[@]}" "${so_8[@]}"
+cp "$tmp/so-fixed.md" "$tmp/so-7.md"
+rm -r "$so_run"
+git -C "$so_repo" branch -q -D issue-7
+# An edit the wave never read has to show in the cmp that Step 1 runs first.
+printf '\nAlso drop the cache.\n' >>"$tmp/so-7.md"
+if cmp -s "$tmp/so-7.md" "$so/plans/issue-7.md"; then
+  echo "cmp should tell somebody else's edit from the plan the wave read" >&2
+  exit 1
+fi
+so_restarts="restart: $tmp/so-7.md is not the plan the wave read for issue-7"
+so_expect "somebody else's edit before the repair" 0 "$so_restarts" "${so_7[@]}" "${so_8[@]}"
+
+so_aside="$so_common/work-wave/restarted-7-8"
+so_line="$(grep -E '^ *rm -rf "ASIDE" && mv "WAVE_DIR" "ASIDE" && rm -rf "ASIDE"$' "$skill")" || {
+  echo "SKILL.md Step 3 has no restart command line of its own" >&2
+  exit 1
+}
+so_line="${so_line//WAVE_DIR/$so}"
+so_line="${so_line//ASIDE/$so_aside}"
+: >"$so/lanes.md"
+: >"$so/harvest.md"
+mkdir -p "$so/footprint"
+: >"$so/footprint/check.txt"
+cp -R "$so" "$tmp/so-whole"
+# Cut off while clearing an older leftover: the wave is whole, so it restarts again.
+mkdir -p "$so_aside"
+cp "$so/order.md" "$so_aside/order.md"
+so_expect_phase "with an old leftover half cleared" "phase: 3 reason: row 5:"
+so_expect "a restart cut off at an old leftover" 0 "$so_restarts" "${so_7[@]}" "${so_8[@]}"
+# Cut off between the rename and the end of the delete: nothing of the old wave
+# may answer for the new one.
+bash -c "${so_line% && *}"
+[[ -f "$so_aside/order.md" && ! -e "$so_aside/wave-7-8" ]] || {
+  echo "the restart's rename should replace the leftover, not nest inside it" >&2
+  exit 1
+}
+so_expect_phase "with WAVE_DIR moved aside" "phase: 0 reason: row 2:"
+rm "$so_aside/harvest.md"
+so_expect_phase "with WAVE_DIR half deleted" "phase: 0 reason: row 2:"
+mkdir -p "$so/plans"
+cp "$tmp/so-7.md" "$so/plans/issue-7.md"
+cp "$tmp/so-8.md" "$so/plans/issue-8.md"
+: >"$so/lanes.md"
+: >"$so/harvest.md"
+so_expect_phase "with Step 0 rerun beside the leftover" "phase: 1 reason: row 3:"
+mkdir "$so/footprint"
+cp "$tmp/so-whole/footprint/check.txt" "$so/footprint/check.txt"
+cp "$tmp/so-whole/coupling.md" "$tmp/so-whole/order.md" "$so/"
+so_expect "a fresh wave beside the leftover" 0 "start" "${so_7[@]}" "${so_8[@]}"
+bash -c "$so_line"
+[[ ! -e "$so" && ! -e "$so_aside" ]] || {
+  echo "a finished restart should leave neither WAVE_DIR nor ASIDE" >&2
+  exit 1
+}
+mv "$tmp/so-whole" "$so"
+cp "$tmp/so-7.md" "$so/plans/issue-7.md"
+
+so_expect "a lane left out" 3 "" "${so_7[@]}"
+so_expect "a lane named twice" 3 "" "${so_7[@]}" "${so_7[@]}" "${so_8[@]}"
+so_expect "an unknown state" 3 "" "${so_7[@]}" --lane "issue-8=unplanned:$tmp/so-8.md"
+so_expect "a plan that is gone" 3 "" "${so_7[@]}" --lane "issue-8=given:$tmp/so-gone.md"
+rm "$so/order.md"
+so_expect "no order.md" 3 "" "${so_7[@]}" "${so_8[@]}"
+
+# --- find-plan.py, vendored. work-issue's suite covers the lookup, so these are
+# only the calls the wave makes. A set WORK_ISSUE_PLAN_DIRS keeps the runner's
+# own plan directory out of the answers. ---
+fp="$tmp/find-plan"
+mkdir -p "$fp/plans"
+printf '# Plan\n\nIssue: you/app#114\n\n## Task 1\n\nBuild it.\n' >"$fp/plans/for-114.md"
+printf '# Plan\n\n## Task 1\n\nBuild it.\n' >"$fp/loose.md"
+fp_expect() {
+  local name="$1" want_status="$2" want="$3" status=0 out
+  shift 3
+  out="$(WORK_ISSUE_PLAN_DIRS="$fp/plans" work-wave/scripts/find-plan.py --repo you/app "$@" 2>"$fp/err")" || status=$?
+  [[ "$status" == "$want_status" && "$out" == "$want" ]] || {
+    echo "find-plan $name: exit $status, printed: $out" >&2
+    echo "  wanted exit $want_status: $want" >&2
+    cat "$fp/err" >&2
+    exit 1
+  }
+}
+fp_expect "a mixed list" 0 "$(printf 'issue 113\nissue 114 %s\nno-issue %s' "$fp/plans/for-114.md" "$fp/loose.md")" \
+  --targets 113 "$fp/plans/for-114.md" "$fp/loose.md"
+fp_expect "a plan only in the plan directory" 0 "planned $fp/plans/for-114.md" --issue 114
+# The --plan N=PATH pair check: a plan for another issue has to be refused.
+fp_expect "another issue's plan" 1 "" --single --targets 113 "$fp/plans/for-114.md"
 
 # --- gate-lane.py: Step 5's route and gate record (#410). Routed by hand, a
 # build report with a pull request and a relative worktree matched two table
