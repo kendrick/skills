@@ -15,8 +15,8 @@ where  prints the path a yes saves issue N's plan to. The directory is the first
 check  runs every mechanical check on one draft and prints `OK`. It is the
        planner's {{CHECK}}, and the orchestrator runs it again on each draft.
 recap  prints the recap's fixed parts: each issue's plan, the choices a planner
-       recorded in its draft, word for word, and the wave's order, held lanes,
-       couplings to confirm, plans set aside, and what a yes grants.
+       recorded in its draft, word for word, and the wave's order, held lanes
+       with the Evidence behind each hold, couplings to confirm, plans set aside, and what a yes grants.
 save   copies WAVE_DIR/drafts/issue-N.md to each path, overwriting nothing, and
        asks find-plan.py to find each copy. All of them are saved or none is. A
        copy an interrupted save left in place counts as saved.
@@ -41,6 +41,8 @@ def load(name):
 
 
 ws = load("wave-state")
+order = load("order")
+LANE = load("start-or-ask").LANE
 
 # Vendored verbatim from work-issue/scripts/recap.py. Upstream is authoritative:
 # fix a bug there first, then re-copy. Vendored 2027-01-01.
@@ -74,7 +76,6 @@ def section(text, heading):
 # ---------------------------------------------------------------------------
 # end vendored
 
-LANE = re.compile(r"issue-([1-9][0-9]*)=(given|planned|weak|drafted):(.+)")
 SAVE = re.compile(r"issue-([1-9][0-9]*)=(/.+)")
 
 
@@ -129,7 +130,8 @@ def where(args):
     root = Path(args.root).resolve()
     if root == plan_dir.resolve() or root in plan_dir.resolve().parents:
         stop(1, f"{plan_dir} is inside {root}; {fix}")
-    slug = re.sub(r"[^a-z0-9]+", "-", args.title.lower()).strip("-")
+    # A title can run to 256 characters, and a file name stops at 255 bytes.
+    slug = re.sub(r"[^a-z0-9]+", "-", args.title.lower()).strip("-")[:100].strip("-")
     path = plan_dir / f"{args.repo.replace('/', '-')}-{args.issue}-{slug}.md"
     if os.path.lexists(path):
         stop(1, f"{path} already exists; move it or pass it as the plan of issue {args.issue}")
@@ -180,18 +182,22 @@ def recap(args):
             f"Choices the planner made:\n\n{bodies[0]}\n\n"
             f"Choices to confirm, where a yes takes the default:\n\n{bodies[1]}"
         )
-    placed, held, ask = [], [], []
+    placed, held, ask, evidence = [], [], [], {}
     try:
+        coupling = ["Pair", "Answer", "Evidence", "Resolution"]
+        for cells in ws.table_rows(text_of(wave_dir / "coupling.md"), coupling, "coupling.md"):
+            pair, why, resolution = ws.bare(cells[0]), " | ".join(cells[2:-1]), ws.bare(cells[-1])
+            waits = order.ORDER.match(resolution) or order.HOLD.match(resolution)
+            if waits:
+                evidence.setdefault(f"issue-{waits[1]}", []).append(f"\n  - Evidence for {pair}: {why}")
+            if ws.bare(cells[1]).lower().startswith("unclear"):
+                ask.append(f"- {pair}: {why} Default: {resolution}.")
         for cells in ws.table_rows(text_of(wave_dir / "order.md"), ["Order", "Lane", "After", "Why"], "order.md"):
             lane, after = ws.bare(cells[1]), ws.bare(cells[2])
             if ws.bare(cells[0]) == "held":
-                held.append(f"- {lane}, until {after} merges. {ws.bare(' | '.join(cells[3:]))}")
+                held.append(f"- {lane}, until {after} merges. {ws.bare(' | '.join(cells[3:]))}" + "".join(evidence.get(lane, [])))
             else:
                 placed.append(lane + ("" if after == "—" else f" (after {after})"))
-        coupling = ["Pair", "Answer", "Evidence", "Resolution"]
-        for cells in ws.table_rows(text_of(wave_dir / "coupling.md"), coupling, "coupling.md"):
-            if ws.bare(cells[1]).lower().startswith("unclear"):
-                ask.append(f"- {ws.bare(cells[0])}: {' | '.join(cells[2:-1])} Default: {ws.bare(cells[-1])}.")
     except ws.Unknown as err:
         stop(3, str(err))
     wave = [f"Merge order: {', '.join(placed) or 'none'}."]

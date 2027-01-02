@@ -20,7 +20,8 @@ Prints one line:
                               issue is its own work-issue run. The reasons are
                               the ask reasons about a plan, kept because a typed
                               path skips work-issue's own check for a weak match
-                              or a missing `Issue:` line
+                              or a missing `Issue:` line. That a plan was drafted
+                              is left off, since a yes saves it first
 
 A restart outranks a stop, and a stop outranks an ask.
 

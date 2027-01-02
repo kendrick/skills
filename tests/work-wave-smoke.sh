@@ -511,6 +511,26 @@ require_text "$drafting" "--dry-run drafts none"
 require_text "$drafting" "A draft already there is kept as it is."
 require_text "$drafting" "Dispatch a fresh planner for that issue alone"
 require_text "$drafting" "- **No.** Save nothing and dispatch nothing."
+# A lane whose own draft still waits for an answer refuses after the planners are paid for.
+require_text "$drafting" "whose RUN_DIR holds \`draft-plan.md\` and no \`base_sha\`"
+# With no cap, a draft that can't pass keeps buying planners while nobody watches.
+require_text "$drafting" "A draft that fails a third check stops the wave"
+# A dry run would pay for a planner and rewrite the draft.
+require_text "$drafting" "Under \`--dry-run\`, a failing draft stops the run, quoting what failed, and stays as it is."
+# A second reading can fail a draft the user didn't touch, and redraft it.
+require_text "$drafting" "already passed that reading, so run only its \`{{CHECK}}\`"
+# Held until a lane that waits on it, a lane's own order: row is lost. The order.py cases below show what that runs.
+require_text "$drafting" "that doesn't come after 115, directly or through another lane"
+require_text "$drafting" "Where every other placed lane comes after 115, change nothing"
+# Settled without a rebuild, the answer never reaches the merge order.
+require_text "$drafting" "Rewrite that row's Resolution, run \`order.py build\`, and show the recap again."
+# Recorded as given, a weak match the user only named would start the wave without a yes.
+require_text "$drafting" "but keep its word \`weak\`, so the wave still asks"
+require_text "$skill" "except a weak match the user named at the recap, which stays \`weak\`"
+# A resume at the recap skips Refuse First, so this is its only collision check.
+require_text "$drafting" "run Step 3's collision check next: a hit stops the wave with nothing saved"
+# Without it, a wave whose draft was deleted has no file to compare and no step to go to.
+require_text "$skill" "an issue that has no PLAN[N] any more, its draft deleted for one, takes Step 3's restart"
 
 # #224's first Non-Goal: whether an early pull request stays open is the
 # user's call, so the wave stops and leaves it open.
@@ -2989,6 +3009,9 @@ df_dirs="$df/gone" df_where "a missing plan directory" 1
 : >"$df_plans/you-app-8-fix-the-login.md"
 df_where "a path already taken" 1
 rm "$df_plans/you-app-8-fix-the-login.md"
+# Uncapped, where accepts this path and the save fails on it after the yes.
+df_run "a 250-character title" 0 where --repo you/app --root "$df/repo" --issue 8 --title "$(printf 'a%.0s' {1..250})"
+df_long="$(cat "$df/out")"
 
 df_draft() {
   printf '# Plan %s\n\nIssue: you/app#%s\nRepo: you/app\n\n- Verify with: `true`\n\n## Settled Choices\n\n- Settled %s.\n\n## Choices to Confirm\n\n- Confirm %s?\n\n## Task 1: Build\n\n**Files:** `src/%s.py`\n' "$1" "$1" "$1" "$1" "$1" >"$df_wave/drafts/issue-$1.md"
@@ -3014,7 +3037,7 @@ df_check "an ownership line Step 1 can't read" 1
 rm "$df/draft.md"
 df_check "no draft" 3
 
-printf '| Pair | Answer | Evidence | Resolution |\n|---|---|---|---|\n| issue-7 issue-8 | unclear | Which loads first? | order: issue-8 after issue-7 |\n| issue-7 issue-9 | overlap | both | hold: issue-9 until issue-7 merges — both own src/a.py |\n| issue-8 issue-9 | independent | read both | none |\n' >"$df_wave/coupling.md"
+printf '| Pair | Answer | Evidence | Resolution |\n|---|---|---|---|\n| issue-7 issue-8 | unclear | Which loads first? | order: issue-8 after issue-7 |\n| issue-7 issue-9 | overlap | both own src/a.py; 7 builds against parse(), which 9 changes | hold: issue-9 until issue-7 merges — both own src/a.py |\n| issue-8 issue-9 | independent | read both | none |\n' >"$df_wave/coupling.md"
 work-wave/scripts/order.py build --wave-dir "$df_wave"
 df_save=(--save "issue-8=$df_plans/you-app-8-eight.md" --save "issue-9=$df_plans/you-app-9-nine.md")
 df_lanes=(--lane "issue-9=drafted:$df_wave/drafts/issue-9.md" --lane issue-7=planned:/p/7.md --lane "issue-8=drafted:$df_wave/drafts/issue-8.md")
@@ -3055,6 +3078,7 @@ Merge order: issue-7, issue-8 (after issue-7).
 Held, out of this wave:
 
 - issue-9, until issue-7 merges. hold: issue-9 until issue-7 merges — both own src/a.py
+  - Evidence for issue-7 issue-9: both own src/a.py; 7 builds against parse(), which 9 changes
 
 Couplings to confirm, where a yes takes the default:
 
@@ -3067,6 +3091,18 @@ Set aside, each citing no issue. Run these after the wave merges:
 On yes: save each drafted plan to its path above. Each lane in the merge order runs \`work-issue N <plan> --isolate --no-publish --review-loop\` unattended through its red-team, then, once the merge test is green, runs again without \`--no-publish\` to push \`issue-N\` and open a pull request against \`main\`, without asking again. Never \`main\`.
 EOF
 diff "$df/want" "$df/out" >&2 || { echo "drafts.py printed the wrong recap" >&2; exit 1; }
+# The command as drafting.md spells it. A comment holds spaces, and in double quotes its own quotes split the flags.
+df_line="$(grep '^work-wave/scripts/drafts.py recap ' "$drafting")"
+df_flags=" --review-loop=\"@codex review, don't wait\" --auto-budget 4.0"
+df_line="${df_line//WAVE_DIR/$df_wave}"
+df_line="${df_line/--default DEFAULT/--default main}"
+df_line="${df_line/--lane issue-N=<word>:PLAN\[N\] \[--lane ...\]/${df_lanes[*]}}"
+df_line="${df_line/--save issue-N=SAVE\[N\] \[--save ...\]/${df_save[*]}}"
+df_line="${df_line/ \[--aside PATH ...\]/}"
+df_quoted="$(sed "s/'/'\\\\''/g" <<<"$df_flags")"
+df_line="${df_line/\{\{REVIEW_LOOP\}\}\{\{POLICY\}\}/$df_quoted}"
+bash -c "$df_line" >"$df/out" 2>"$df/err" || { echo "drafting.md's recap command failed: $df_line" >&2; cat "$df/err" >&2; exit 1; }
+df_says out "--no-publish$df_flags\` unattended" "recap as drafting.md spells it"
 df_run "a drafted lane with no save path" 3 recap --wave-dir "$df_wave" --default main "${df_lanes[@]}" "${df_save[@]:0:2}"
 # One lane left: a yes that still granted a push would be a lie.
 sed 's/^| 2 | issue-8 | issue-7/| held | issue-8 | issue-7/' "$df_wave/order.md" >"$df/order.md"
@@ -3101,6 +3137,29 @@ df_do_save "a save cut off half way" 0
 df_keep "a save cut off half way" "you-app-8-eight.md you-app-9-nine.md "
 cmp "$df_wave/drafts/issue-9.md" "$df_plans/you-app-9-nine.md"
 [[ "$(WORK_ISSUE_PLAN_DIRS="$df_plans" work-wave/scripts/find-plan.py --repo you/app --issue 9)" == "planned $df_plans/you-app-9-nine.md" ]]
+rm "$df_plans/you-app-8-eight.md"
+df_run "a 250-character title" 0 save --wave-dir "$df_wave" --repo you/app --save "issue-8=$df_long"
+cmp "$df_wave/drafts/issue-8.md" "$df_long"
+
+# "hold 113" at the recap, where 114 and 115 both come after 113.
+df_hold() {
+  local name="$1" wave="$tmp/hold/$2" want="$3"
+  mkdir -p "$wave"
+  printf '| Pair | Answer | Evidence | Resolution |\n|---|---|---|---|\n' >"$wave/coupling.md"
+  printf '| a pair | x | y | %s |\n' "${@:4}" >>"$wave/coupling.md"
+  work-wave/scripts/order.py build --wave-dir "$wave"
+  [[ "$(awk -F'|' 'NR > 2 { gsub(/ /, "", $2); gsub(/ /, "", $3); printf "%s:%s ", $2, $3 }' "$wave/order.md")" == "$want" ]] || {
+    echo "order.py, $name:" >&2
+    cat "$wave/order.md" >&2
+    exit 1
+  }
+}
+# 116 waits on nothing, so it's the lane to hold 113 on, and 113's dependents go with it.
+df_hold "113 held on an independent lane" wave-113-114-115-116 "1:issue-116 held:issue-113 held:issue-114 held:issue-115 " \
+  "order: issue-114 after issue-113" "order: issue-115 after issue-113" "hold: issue-113 until issue-116 merges — the user asked"
+# Why drafting.md rules out a lane that comes after 113: the hold replaces 114's order: row, and 114 runs without 113.
+df_hold "113 held on its own dependent" wave-113-114-115 "1:issue-114 held:issue-113 held:issue-115 " \
+  "hold: issue-113 until issue-114 merges — the user asked" "order: issue-115 after issue-113"
 
 # --- find-plan.py, vendored. work-issue's suite covers the lookup, so these are
 # only the calls the wave makes. A set WORK_ISSUE_PLAN_DIRS keeps the runner's
