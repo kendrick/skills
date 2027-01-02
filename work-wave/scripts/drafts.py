@@ -22,7 +22,7 @@ save   copies WAVE_DIR/drafts/issue-N.md to each path, overwriting nothing, and
        copy an interrupted save left in place counts as saved.
 
 Exit 0 on success, 1 on a refusal or a failed check with one line per problem on
-stderr, 3 on a usage error or a file that can't be read. Stdlib only.
+stderr, 3 on a usage error or a file that can't be read or written. Stdlib only.
 """
 import argparse
 import importlib.util
