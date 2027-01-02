@@ -127,6 +127,8 @@ def where(args):
     plan_dir = Path(first).expanduser().absolute()
     if not plan_dir.is_dir():
         stop(1, f"{plan_dir} is not a directory; {fix}")
+    if not os.access(plan_dir, os.W_OK | os.X_OK):
+        stop(1, f"{plan_dir} is not writable; {fix}")
     # A plan inside the repo would land in a lane's pull request.
     root = Path(args.root).resolve()
     if root == plan_dir.resolve() or root in plan_dir.resolve().parents:

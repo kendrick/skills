@@ -3009,6 +3009,12 @@ mkdir -p "$df/repo/plans"
 df_dirs="$df/repo/plans" df_where "a plan directory inside the repo" 1
 df_dirs="" df_where "the search turned off" 1
 df_dirs="$df/gone" df_where "a missing plan directory" 1
+# Accepted here, it fails only at save, after every planner ran and the user said yes.
+mkdir "$df/readonly"
+chmod 555 "$df/readonly"
+df_dirs="$df/readonly" df_where "a plan directory nobody can write to" 1
+df_says err "$df/readonly is not writable" "a plan directory nobody can write to"
+chmod 755 "$df/readonly"
 : >"$df_plans/you-app-8-fix-the-login.md"
 df_where "a path already taken" 1
 rm "$df_plans/you-app-8-fix-the-login.md"
