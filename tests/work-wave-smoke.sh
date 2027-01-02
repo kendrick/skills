@@ -2900,6 +2900,9 @@ fi
 so_restarts="restart: $tmp/so-7.md is not the plan the wave read for issue-7"
 so_expect "somebody else's edit before the repair" 0 "$so_restarts" "${so_7[@]}" "${so_8[@]}"
 
+# A live run sent Step 0 along with a delete the harness then refused, which left
+# old checks beside new plans, and start-or-ask.py can't see that.
+require_text "$skill" "wait for its exit 0 before you start anything else"
 so_line="$(grep -E '^ *rm -f "WAVE_DIR/order.md" && ' "$skill")" || {
   echo "SKILL.md Step 3 has no restart command line of its own" >&2
   exit 1
