@@ -91,7 +91,7 @@ require_file "$fixtures/handback/midrun-build.txt"
 # AGENTS.md's reachability condition does not apply. ---
 
 require_text "$skill" "name: work-wave"
-require_text "$skill" 'description: "Run N GitHub issues at once, one work-issue run per issue in its own worktree, with the footprints proved disjoint, the cross-lane coupling question answered and recorded, the merge order fixed, and the branches merged together and verified before any lane opens a pull request. Use ONLY when the user explicitly invokes work-wave. It never plans an issue, never merges one, and never advances a single issue: for one issue, use work-issue."'
+require_text "$skill" 'description: "Run N GitHub issues at once, one work-issue run per issue in its own worktree, with the footprints proved disjoint, the cross-lane coupling question answered and recorded, the merge order fixed, and the branches merged together and verified before any lane opens a pull request. Use ONLY when the user explicitly invokes work-wave. It drafts a plan for each issue that has none and asks about all of them once. It never merges, and never advances a single issue: for one issue, use work-issue."'
 require_text "$skill" "argument-hint: '<issue | plan path> <issue | plan path> [...] [--plan N=PATH ...] [--lane-model opus|fable] [--review-loop[=<comment>]] [--auto-budget <ratio>] [--defer-after <k>] [--repair-class <class>] [--dry-run]'"
 require_text "$skill" "disable-model-invocation: true"
 
@@ -285,6 +285,10 @@ require_text "$ledger" "| 84 | \`wave-order.json\` ends a restart as a terminal 
 # Without rows 85 and 86, the globs look simpler and the linked-plan check looks redundant.
 require_text "$ledger" "| 85 | Route 2 runs the shared lookup"
 require_text "$ledger" "| 86 | A plan linked from the issue is checked as a pair"
+# Without row 89, drafting inside the wave reads as the planning row 25 ruled out.
+require_text "$ledger" "A wave drafts the plans its issues lack and asks once"
+# Without row 90, removing WAVE_DIR whole looks simpler and takes the drafts with it.
+require_text "$ledger" "A restart deletes only what the wave derived from its plans"
 require_text _maintenance/work-wave/EVALS.md "### 19. An Edited Plan Restarts the Wave"
 refute_text "$skill" "every lane's current HEAD"
 refute_text "$ledger" "**The Resume table is prose the orchestrator walks by hand.**"
@@ -346,9 +350,9 @@ require_text "$skill" "- On exit 1, somebody edited PLAN[N] after the run copied
 # Passing the wave's copy as --lane would hide every edit made since the wave read the plan.
 require_text "$skill" "a copy compared with itself always matches"
 # Left in place, the old order.md brings Step 0's resume probe straight back to Step 3 with the stale proof. The start-or-ask.py cases run the command line itself.
-require_text "$skill" "On \`restart: <reasons>\`, print the reasons, move WAVE_DIR aside and delete it with the line below, and run Step 0 again"
-# Deleted in place, an interrupted restart left the old check.txt and order.md for the new wave to start on.
-refute_text "$skill" "delete WAVE_DIR"
+require_text "$skill" "On \`restart: <reasons>\`, print the reasons, delete what the wave derived from its plans with the line below, and run Step 0 again"
+# Removing WAVE_DIR whole would delete the drafts the user is being asked about.
+refute_text "$skill" "ASIDE"
 # Asked first, the user answers questions about a plan that has since changed.
 require_text "$skill" "Act on a \`restart\` or an exit 3 before any \`ask\` row reaches the user"
 
@@ -491,9 +495,22 @@ refute_text "$skill" "worktree add -b"
 # #113's third Non-Goal: a human merges.
 refute_text "$skill" "gh pr merge"
 
-# Row 25 and #113's second Non-Goal. There is no mechanism to refute, so the
-# refusal itself is the pin.
-require_text "$skill" "Plan them first: \`writing-plans\`, then \`work-wave <ISSUES> --plan N=PATH\`."
+# #551: an issue without a plan is drafted, not refused.
+refute_text "$skill" "Plan them first"
+drafting=work-wave/references/drafting.md
+require_file "$drafting"
+require_text "$skill" "Where routes 1 to 4 all miss an issue, it needs a draft: follow [references/drafting.md](references/drafting.md)"
+# Without the handover, Step 3 asks about couplings, then again about the plans.
+require_text "$skill" "Where a lane's word is \`drafted\`, a recap replaces this step's message"
+# A draft that outranked a saved plan would ask again about a plan already approved.
+require_text "$skill" "Routes 1 to 4 outrank it, so a saved plan replaces its draft."
+# A planner that runs before the refusals spends a plan on a wave that can't start.
+require_text "$drafting" "find every reason not to run before any planner starts"
+require_text "$drafting" "--dry-run drafts none"
+# Redrafting a good draft changes a plan the user has already read.
+require_text "$drafting" "A draft already there is kept as it is."
+require_text "$drafting" "Dispatch a fresh planner for that issue alone"
+require_text "$drafting" "- **No.** Save nothing and dispatch nothing."
 
 # #224's first Non-Goal: whether an early pull request stays open is the
 # user's call, so the wave stops and leaves it open.
@@ -1638,7 +1655,7 @@ cat >"$tmp/subpaths.py" <<'PY'
 import json, re, sys
 
 skill, model_path = sys.argv[1], sys.argv[2]
-WORLD = {"branch", "commit", "origin", "lane-run-dir", "closed", "aside"}
+WORLD = {"branch", "commit", "origin", "lane-run-dir", "closed"}
 bullet = next(l for l in open(skill).read().split("\n") if l.startswith("- **WAVE_DIR**"))
 listed = re.findall(r"`([^`]+)`", bullet.split("Subpaths:")[1].split("A finished wave")[0])
 problems = []
@@ -2863,50 +2880,68 @@ fi
 so_restarts="restart: $tmp/so-7.md is not the plan the wave read for issue-7"
 so_expect "somebody else's edit before the repair" 0 "$so_restarts" "${so_7[@]}" "${so_8[@]}"
 
-so_aside="$so_common/work-wave/restarted-7-8"
-so_line="$(grep -E '^ *rm -rf "ASIDE" && mv "WAVE_DIR" "ASIDE" && rm -rf "ASIDE"$' "$skill")" || {
+so_line="$(grep -E '^ *rm -f "WAVE_DIR/order.md" && ' "$skill")" || {
   echo "SKILL.md Step 3 has no restart command line of its own" >&2
   exit 1
 }
 so_line="${so_line//WAVE_DIR/$so}"
-so_line="${so_line//ASIDE/$so_aside}"
 : >"$so/lanes.md"
 : >"$so/harvest.md"
-mkdir -p "$so/footprint"
+mkdir -p "$so/footprint" "$so/drafts"
 : >"$so/footprint/check.txt"
+echo "a draft" >"$so/drafts/issue-8.md"
 cp -R "$so" "$tmp/so-whole"
-# Cut off while clearing an older leftover: the wave is whole, so it restarts again.
-mkdir -p "$so_aside"
-cp "$so/order.md" "$so_aside/order.md"
-so_expect_phase "with an old leftover half cleared" "phase: 3 reason: row 5:"
-so_expect "a restart cut off at an old leftover" 0 "$so_restarts" "${so_7[@]}" "${so_8[@]}"
-# Cut off between the rename and the end of the delete: nothing of the old wave
-# may answer for the new one.
-bash -c "${so_line% && *}"
-[[ -f "$so_aside/order.md" && ! -e "$so_aside/wave-7-8" ]] || {
-  echo "the restart's rename should replace the leftover, not nest inside it" >&2
+# Cut off after each delete in turn. Every stop has to resume at a step that
+# leads back to this restart, and harvest.md goes last: gone first, Step 0 would
+# run over the old check.txt and order.md, and the wave would start on them.
+so_cut=0
+so_done=""
+while read -r so_part; do
+  so_cut=$((so_cut + 1))
+  so_done="${so_done:+$so_done && }$so_part"
+  rm -r "$so"
+  cp -R "$tmp/so-whole" "$so"
+  bash -c "$so_done"
+  case "$so_cut" in
+    1 | 2) so_row="phase: 2 reason: row 4:" ;;
+    3) so_row="phase: 1 reason: row 3:" ;;
+    4) so_row="phase: 0 reason: row 2:" ;;
+  esac
+  so_expect_phase "with a restart cut off after delete $so_cut" "$so_row"
+  cmp "$tmp/so-whole/plans/issue-7.md" "$so/plans/issue-7.md"
+  cmp "$tmp/so-whole/drafts/issue-8.md" "$so/drafts/issue-8.md"
+  if ((so_cut < 4)); then
+    # Resumed, the wave derives the missing files and runs Step 3 again.
+    cp "$tmp/so-whole/coupling.md" "$tmp/so-whole/order.md" "$so/"
+    so_expect "a restart cut off after delete $so_cut" 0 "$so_restarts" "${so_7[@]}" "${so_8[@]}"
+  fi
+done < <(sed 's/^ *//; s/ && /\n/g' <<<"$so_line")
+[[ "$so_cut" == 4 && ! -e "$so/order.md" && ! -e "$so/coupling.md" && ! -e "$so/footprint" ]] || {
+  echo "a finished restart should leave nothing derived from the plans" >&2
   exit 1
 }
-so_expect_phase "with WAVE_DIR moved aside" "phase: 0 reason: row 2:"
-rm "$so_aside/harvest.md"
-so_expect_phase "with WAVE_DIR half deleted" "phase: 0 reason: row 2:"
-mkdir -p "$so/plans"
+# Step 0 copies the plans before it writes harvest.md, so a crash between is still row 2.
 cp "$tmp/so-7.md" "$so/plans/issue-7.md"
-cp "$tmp/so-8.md" "$so/plans/issue-8.md"
-: >"$so/lanes.md"
+so_expect_phase "with Step 0 rerun as far as the plans" "phase: 0 reason: row 2:"
 : >"$so/harvest.md"
-so_expect_phase "with Step 0 rerun beside the leftover" "phase: 1 reason: row 3:"
-mkdir "$so/footprint"
-cp "$tmp/so-whole/footprint/check.txt" "$so/footprint/check.txt"
+so_expect_phase "with Step 0 rerun" "phase: 1 reason: row 3:"
 cp "$tmp/so-whole/coupling.md" "$tmp/so-whole/order.md" "$so/"
-so_expect "a fresh wave beside the leftover" 0 "start" "${so_7[@]}" "${so_8[@]}"
-bash -c "$so_line"
-[[ ! -e "$so" && ! -e "$so_aside" ]] || {
-  echo "a finished restart should leave neither WAVE_DIR nor ASIDE" >&2
-  exit 1
-}
-mv "$tmp/so-whole" "$so"
-cp "$tmp/so-7.md" "$so/plans/issue-7.md"
+so_expect "a wave after its restart" 0 "start" "${so_7[@]}" "${so_8[@]}"
+
+# A draft has an Issue: line and no open question, so only its word says nobody
+# has approved it.
+cp "$tmp/so-8.md" "$so/drafts/issue-8.md"
+so_drafted=(--lane "issue-8=drafted:$so/drafts/issue-8.md")
+so_expect "a drafted plan" 0 "ask: issue-8's plan was drafted for this wave, so a yes approves it" "${so_7[@]}" "${so_drafted[@]}"
+# Saved on a yes, the same text starts: the user isn't asked twice.
+so_expect "a draft once saved" 0 "start" "${so_7[@]}" --lane "issue-8=planned:$tmp/so-8.md"
+echo "Use the existing parser." >>"$so/drafts/issue-8.md"
+so_expect "a draft changed after the recap" 0 "restart: $so/drafts/issue-8.md is not the plan the wave read for issue-8" "${so_7[@]}" "${so_drafted[@]}"
+# One lane left: the commands name saved plans, so they carry no draft to check first.
+cp "$tmp/so-8.md" "$so/drafts/issue-8.md"
+so_order held issue-7
+so_expect "a drafted plan in a wave left with one lane" 0 "stop: work-issue 7 $tmp/so-7.md; work-issue 8 $so/drafts/issue-8.md once issue-7 merges" "${so_7[@]}" "${so_drafted[@]}"
+cp "$tmp/so-whole/order.md" "$so/order.md"
 
 so_expect "a lane left out" 3 "" "${so_7[@]}"
 so_expect "a lane named twice" 3 "" "${so_7[@]}" "${so_7[@]}" "${so_8[@]}"
@@ -2914,6 +2949,158 @@ so_expect "an unknown state" 3 "" "${so_7[@]}" --lane "issue-8=unplanned:$tmp/so
 so_expect "a plan that is gone" 3 "" "${so_7[@]}" --lane "issue-8=given:$tmp/so-gone.md"
 rm "$so/order.md"
 so_expect "no order.md" 3 "" "${so_7[@]}" "${so_8[@]}"
+
+# --- drafts.py: the plans a wave writes for its unplanned issues (#551). A yes
+# approves every plan the recap shows, so a choice it drops is one nobody saw. ---
+cmp work-issue/references/planner-brief.md work-wave/references/planner-brief.md || {
+  echo "work-wave/references/planner-brief.md has drifted from work-issue's; fix the upstream, then cp it across" >&2
+  exit 1
+}
+cmp work-issue/scripts/check-plan.py work-wave/scripts/check-plan.py || {
+  echo "work-wave/scripts/check-plan.py has drifted from work-issue's; fix the upstream, then cp it across" >&2
+  exit 1
+}
+df="$tmp/drafts"
+df_wave="$df/repo/.git/work-wave/wave-7-8-9"
+df_plans="$df/plans"
+mkdir -p "$df_wave/drafts" "$df_plans"
+df_run() {
+  local name="$1" want="$2" status=0
+  shift 2
+  WORK_ISSUE_PLAN_DIRS="${df_dirs-$df_plans}" work-wave/scripts/drafts.py "$@" >"$df/out" 2>"$df/err" || status=$?
+  [[ "$status" == "$want" ]] || {
+    echo "drafts.py $name: exit $status, wanted $want" >&2
+    cat "$df/out" "$df/err" >&2
+    exit 1
+  }
+}
+df_says() {
+  grep -Fq -- "$2" "$df/$1" || { echo "drafts.py $3: $1 lacks: $2" >&2; cat "$df/out" "$df/err" >&2; exit 1; }
+}
+df_where() { df_run "$1" "$2" where --repo you/app --root "$df/repo" --issue 8 --title "Fix: the Login!"; }
+
+df_where "where" 0
+[[ "$(cat "$df/out")" == "$df_plans/you-app-8-fix-the-login.md" ]] || { echo "drafts.py where: $(cat "$df/out")" >&2; exit 1; }
+# A plan saved inside the repo would land in a lane's pull request.
+mkdir -p "$df/repo/plans"
+df_dirs="$df/repo/plans" df_where "a plan directory inside the repo" 1
+df_dirs="" df_where "the search turned off" 1
+df_dirs="$df/gone" df_where "a missing plan directory" 1
+: >"$df_plans/you-app-8-fix-the-login.md"
+df_where "a path already taken" 1
+rm "$df_plans/you-app-8-fix-the-login.md"
+
+df_draft() {
+  printf '# Plan %s\n\nIssue: you/app#%s\nRepo: you/app\n\n- Verify with: `true`\n\n## Settled Choices\n\n- Settled %s.\n\n## Choices to Confirm\n\n- Confirm %s?\n\n## Task 1: Build\n\n**Files:** `src/%s.py`\n' "$1" "$1" "$1" "$1" "$1" >"$df_wave/drafts/issue-$1.md"
+}
+df_draft 8
+df_draft 9
+printf '# An issue\n\n## Acceptance\n\n- [ ] it works\n' >"$df/issue.md"
+df_check() { df_run "$1" "$2" check "$df/draft.md" --repo you/app --issue 8 --criteria "$df/issue.md"; }
+cp "$df_wave/drafts/issue-8.md" "$df/draft.md"
+df_check "a good draft" 0
+# Each break fails alone, so the planner hears about every kind of fault.
+sed '/^Repo:/d' "$df_wave/drafts/issue-8.md" >"$df/draft.md"
+df_check "no Repo: line" 1
+df_says err "needs the line \`Repo: you/app\`" "no Repo: line"
+sed '/^- Confirm/d' "$df_wave/drafts/issue-8.md" >"$df/draft.md"
+df_check "an empty choices section" 1
+df_says err "needs a \`## Choices to Confirm\` section" "an empty choices section"
+sed 's/^- Settled.*/- TBD/' "$df_wave/drafts/issue-8.md" >"$df/draft.md"
+df_check "an open marker" 1
+df_says err "D3" "an open marker"
+sed 's/^\*\*Files.*/Files: the src a file (new thing)/' "$df_wave/drafts/issue-8.md" >"$df/draft.md"
+df_check "an ownership line Step 1 can't read" 1
+rm "$df/draft.md"
+df_check "no draft" 3
+
+printf '| Pair | Answer | Evidence | Resolution |\n|---|---|---|---|\n| issue-7 issue-8 | unclear | Which loads first? | order: issue-8 after issue-7 |\n| issue-7 issue-9 | overlap | both | hold: issue-9 until issue-7 merges — both own src/a.py |\n| issue-8 issue-9 | independent | read both | none |\n' >"$df_wave/coupling.md"
+work-wave/scripts/order.py build --wave-dir "$df_wave"
+df_save=(--save "issue-8=$df_plans/you-app-8-eight.md" --save "issue-9=$df_plans/you-app-9-nine.md")
+df_lanes=(--lane "issue-9=drafted:$df_wave/drafts/issue-9.md" --lane issue-7=planned:/p/7.md --lane "issue-8=drafted:$df_wave/drafts/issue-8.md")
+df_run "recap" 0 recap --wave-dir "$df_wave" --default main "${df_lanes[@]}" "${df_save[@]}" --aside /p/loose.md --lane-flags=" --review-loop"
+cat >"$df/want" <<EOF
+## Issue 7
+
+Plan: \`/p/7.md\` (planned).
+
+## Issue 8
+
+Plan: \`$df_wave/drafts/issue-8.md\` (drafted this run), saved to \`$df_plans/you-app-8-eight.md\` on yes.
+
+Choices the planner made:
+
+- Settled 8.
+
+Choices to confirm, where a yes takes the default:
+
+- Confirm 8?
+
+## Issue 9
+
+Plan: \`$df_wave/drafts/issue-9.md\` (drafted this run), saved to \`$df_plans/you-app-9-nine.md\` on yes.
+
+Choices the planner made:
+
+- Settled 9.
+
+Choices to confirm, where a yes takes the default:
+
+- Confirm 9?
+
+## The Wave
+
+Merge order: issue-7, issue-8 (after issue-7).
+
+Held, out of this wave:
+
+- issue-9, until issue-7 merges. hold: issue-9 until issue-7 merges — both own src/a.py
+
+Couplings to confirm, where a yes takes the default:
+
+- issue-7 issue-8: Which loads first? Default: order: issue-8 after issue-7.
+
+Set aside, each citing no issue. Run these after the wave merges:
+
+- \`divvy-up /p/loose.md\`
+
+On yes: save each drafted plan to its path above. Each lane in the merge order runs \`work-issue N <plan> --isolate --no-publish --review-loop\` unattended through its red-team, then, once the merge test is green, runs again without \`--no-publish\` to push \`issue-N\` and open a pull request against \`main\`, without asking again. Never \`main\`.
+EOF
+diff "$df/want" "$df/out" >&2 || { echo "drafts.py printed the wrong recap" >&2; exit 1; }
+df_run "a drafted lane with no save path" 3 recap --wave-dir "$df_wave" --default main "${df_lanes[@]}" "${df_save[@]:0:2}"
+# One lane left: a yes that still granted a push would be a lie.
+sed 's/^| 2 | issue-8 | issue-7/| held | issue-8 | issue-7/' "$df_wave/order.md" >"$df/order.md"
+cp "$df_wave/order.md" "$df/order.full"
+cp "$df/order.md" "$df_wave/order.md"
+df_run "a recap with one lane left" 0 recap --wave-dir "$df_wave" --default main "${df_lanes[@]}" "${df_save[@]}"
+df_says out "and start nothing" "a recap with one lane left"
+if grep -Fq "pull request" "$df/out"; then echo "a one-lane recap still grants a pull request" >&2; exit 1; fi
+cp "$df/order.full" "$df_wave/order.md"
+
+# A yes saves every plan or none, and overwrites nothing.
+df_saved() { command ls -A "$df_plans" | tr '\n' ' '; }
+df_keep() {
+  [[ "$(df_saved)" == "$2" ]] || { echo "drafts.py save $1: the plan directory holds: $(df_saved)" >&2; exit 1; }
+}
+df_do_save() { df_run "$1" "$2" save --wave-dir "$df_wave" --repo you/app "${df_save[@]}"; }
+# It cites the issue, so the lookup alone would pass it off as the saved draft.
+printf "# Somebody's plan\n\nIssue: you/app#9\n" | tee "$df/theirs.md" >"$df_plans/you-app-9-nine.md"
+df_do_save "a path somebody took" 1
+df_keep "a path somebody took" "you-app-9-nine.md "
+cmp "$df/theirs.md" "$df_plans/you-app-9-nine.md" || { echo "drafts.py save overwrote a file" >&2; exit 1; }
+rm "$df_plans/you-app-9-nine.md"
+# The lookup has to find what was saved, or the next run plans the issue again.
+cp "$df_wave/drafts/issue-9.md" "$df/nine"
+sed '/^Issue:/d; s/#9/#90/' "$df/nine" >"$df_wave/drafts/issue-9.md"
+df_do_save "a copy the lookup can't find" 1
+df_keep "a copy the lookup can't find" ""
+cp "$df/nine" "$df_wave/drafts/issue-9.md"
+# Cut off after the first copy: the rerun finishes the job.
+cp "$df_wave/drafts/issue-8.md" "$df_plans/you-app-8-eight.md"
+df_do_save "a save cut off half way" 0
+df_keep "a save cut off half way" "you-app-8-eight.md you-app-9-nine.md "
+cmp "$df_wave/drafts/issue-9.md" "$df_plans/you-app-9-nine.md"
+[[ "$(WORK_ISSUE_PLAN_DIRS="$df_plans" work-wave/scripts/find-plan.py --repo you/app --issue 9)" == "planned $df_plans/you-app-9-nine.md" ]]
 
 # --- find-plan.py, vendored. work-issue's suite covers the lookup, so these are
 # only the calls the wave makes. A set WORK_ISSUE_PLAN_DIRS keeps the runner's

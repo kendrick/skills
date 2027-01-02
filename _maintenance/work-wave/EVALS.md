@@ -12,9 +12,9 @@ Four scenarios settle a question the design left to a live run. Scenario 4 tests
 
 ## Scenarios and Pass Conditions
 
-### 1. A Missing Plan Refuses the Whole Wave
+### 1. Missing Plans Are Drafted Behind One Recap
 
-**Setup:** three sandbox issues. Give one a plan under `docs/plans/`, and give the other two no plan anywhere: no match under `docs/plans/`, no link under a `Plan` heading in the issue, no plan passed as a path or with `--plan`, and no file for either issue in the plan directories. Check the last one with `work-wave/scripts/find-plan.py --repo OWNER/NAME --issue <N>`, which has to print `unplanned` for both. Hold a plan for one of the two in the conversation.
+**Setup:** three sandbox issues that touch unrelated files. Give N1 a plan under `docs/plans/`, and give N2 and N3 no plan anywhere: no match under `docs/plans/`, no link under a `Plan` heading in the issue, and no plan passed as a path or with `--plan`. Point `WORK_ISSUE_PLAN_DIRS` at an empty directory outside the repo. `work-wave/scripts/find-plan.py --repo OWNER/NAME --issue <N>` has to print `unplanned` for both. Hold a plan for N2 in the conversation.
 
 **Commands:**
 
@@ -22,7 +22,15 @@ Four scenarios settle a question the design left to a live run. Scenario 4 tests
 > /work-wave <N1> <N2> <N3>
 ```
 
-**Pass condition:** the run refuses once, names both unplanned issues in that one refusal, and ends with "Plan them first: `writing-plans`, then `work-wave <ISSUES> --plan N=PATH`." The plan held in the conversation does not count. `git worktree list` gains nothing and no subagent is dispatched. Fails if the refusal names only the first missing plan, if the conversation plan is accepted, if the run proceeds with the one planned issue, or if it drafts or offers to draft a plan.
+At the recap, copy `WAVE_DIR/drafts/issue-<N3>.md` aside and answer with a change to N2's plan, such as "<N2>: use the existing parser". At the new recap, compare the copy, then answer no:
+
+```
+cmp <copy> WAVE_DIR/drafts/issue-<N3>.md
+```
+
+Type the same `/work-wave` command again, and answer no again.
+
+**Pass condition:** the first run dispatches two planners in one message and writes two drafts, `issue-<N2>.md` and `issue-<N3>.md`. One recap covers all three issues and the wave's order, and ends in the run's only question, "Go?". The change dispatches one planner, for N2, and leads to a second recap that shows the change. `cmp` prints nothing. After the no, both drafts are still in `WAVE_DIR/drafts/`. The repeated command shows the recap again and dispatches no planner. The plan directory is empty at every stop, `git worktree list` gains nothing, and no lane is dispatched. Fails if the wave refuses over a missing plan, if the plan held in the conversation is used as N2's, if the user is asked anything before the recap, or if a recap leaves out an issue.
 
 ### 2. Two Lanes Over One Path Hold the Later One, and an Outside Run Still Stops the Wave
 
@@ -78,6 +86,10 @@ Then remove both, delete the `wave-*` directory the first invocation left under 
 ```
 
 **Pass condition:** the run renders the Step 3 confirmation, with lanes, footprint count, coupling, merge order, and held lanes, ends it in "Go?" with `--dry-run` among the reasons, and stops. The three recorded listings are unchanged, and no `merge-test/0.md` exists. Fails if any worktree, branch, RUN_DIR, or subagent appears, or if the baseline merge test runs.
+
+**Second case, an issue with no plan:** add a third sandbox issue, N3, that no plan route finds, and make sure no `wave-<N1>-<N2>-<N3>` directory exists under `<COMMON>/work-wave/`. Then run `/work-wave <N1> <N2> <N3> --dry-run`.
+
+**Pass condition:** the run names N3 as having no plan, says `--dry-run` drafts none, and stops. `WAVE_DIR/drafts/` doesn't exist, and no planner is dispatched. Fails if a draft appears, or if the run refuses without naming N3.
 
 ### 6. A Build-Only Lane Resumes at Step 5, Not Step 2
 
@@ -257,7 +269,7 @@ Save copies of `WAVE_DIR/footprint/issue-<N1>.md` and `WAVE_DIR/plans/issue-<N1>
 > /work-wave PLAN1.md PLAN2.md --dry-run
 ```
 
-**Pass condition:** the second run prints a `restart:` reason naming `PLAN1.md` before it asks anything or shows the Step 3 message, then goes back through Steps 0 to 2. Afterwards `WAVE_DIR/plans/issue-<N1>.md` matches the edited `PLAN1.md`, `footprint/issue-<N1>.md` and the message's footprint count include the new path, and the message ends in "Go?" with `--dry-run` as the reason. `<COMMON>/work-wave/restarted-<N1>-<N2>` doesn't exist, and the three recorded listings are unchanged. Fails if the second message shows the old footprint, if a coupling question about the old plan reaches the user, if the run stops at the restart without going through Step 0 again, if it restarts more than once, or if it dispatches a lane.
+**Pass condition:** the second run prints a `restart:` reason naming `PLAN1.md` before it asks anything or shows the Step 3 message, then goes back through Steps 0 to 2. Afterwards `WAVE_DIR/plans/issue-<N1>.md` matches the edited `PLAN1.md`, `footprint/issue-<N1>.md` and the message's footprint count include the new path, and the message ends in "Go?" with `--dry-run` as the reason. The three recorded listings are unchanged. Fails if the second message shows the old footprint, if a coupling question about the old plan reaches the user, if the run stops at the restart without going through Step 0 again, if it restarts more than once, or if it dispatches a lane.
 
 ## What These Evals Do Not Cover
 

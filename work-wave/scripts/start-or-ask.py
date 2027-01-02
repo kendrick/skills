@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Decide whether work-wave's Step 3 asks "Go?", starts, restarts, or stops the wave.
 
-    start-or-ask.py --wave-dir WAVE_DIR --lane issue-N=given|planned|weak:PATH
+    start-or-ask.py --wave-dir WAVE_DIR --lane issue-N=given|planned|weak|drafted:PATH
                     [--lane ...] [--dry-run]
 
 --lane  one per issue in the wave, held lanes included, with how this
         invocation found its plan. given: the arguments, docs/plans/, or a link
-        in the issue. planned and weak: find-plan.py's words.
+        in the issue. planned and weak: find-plan.py's words. drafted: a plan
+        this wave wrote, under WAVE_DIR/drafts/, which nobody has approved yet.
 
 Prints one line:
 
@@ -71,7 +72,7 @@ ISSUE_LINE = re.compile(rb"^Issue:\s*\S+/\S+#[1-9][0-9]*\s*$", re.M)
 # work-issue's has_waves reading, indent included: a stricter match here would
 # call a run abandoned that its own work-issue goes on with.
 WAVES = re.compile(rb"^[ \t\r\f\v]*## Waves[ \t\r\f\v]*$", re.M)
-LANE = re.compile(r"issue-([1-9][0-9]*)=(given|planned|weak):(.+)")
+LANE = re.compile(r"issue-([1-9][0-9]*)=(given|planned|weak|drafted):(.+)")
 
 
 def fail(message):
@@ -148,7 +149,7 @@ def main():
     for spec in args.lane:
         m = LANE.fullmatch(spec)
         if not m or int(m[1]) in lanes:
-            fail(f"--lane {spec!r} is a repeat, or not issue-N=given|planned|weak:PATH")
+            fail(f"--lane {spec!r} is a repeat, or not issue-N=given|planned|weak|drafted:PATH")
         lanes[int(m[1])] = (m[2], m[3])
     if sorted(lanes) != sorted(int(n) for n in named[1].split("-")):
         fail(f"--lane names {sorted(lanes)}, and the wave is {wave_dir.name}")
@@ -177,6 +178,8 @@ def main():
         elif found == "planned" and not ISSUE_LINE.search(re.split(rb"(?m)^##\s", text)[0]):
             ask.append(f"{path} has no `Issue:` line, so it may be a draft nobody approved")
     unchecked = list(ask)
+    # Kept off a stop's `check first:` list: Step 3 saves the drafts before it prints the commands.
+    ask += [f"issue-{n}'s plan was drafted for this wave, so a yes approves it" for n in sorted(lanes) if lanes[n][0] == "drafted"]
     couplings = rows(wave_dir, "coupling.md", ["Pair", "Answer", "Evidence", "Resolution"])
     pairs = len(lanes) * (len(lanes) - 1) // 2
     if len(couplings) < pairs:
