@@ -2960,7 +2960,8 @@ so_expect "a drafted plan" 0 "ask: issue-8's plan was drafted for this wave, so 
 so_expect "a draft once saved" 0 "start" "${so_7[@]}" --lane "issue-8=planned:$tmp/so-8.md"
 echo "Use the existing parser." >>"$so/drafts/issue-8.md"
 so_expect "a draft changed after the recap" 0 "restart: $so/drafts/issue-8.md is not the plan the wave read for issue-8" "${so_7[@]}" "${so_drafted[@]}"
-# One lane left: the commands name saved plans, so they carry no draft to check first.
+# One lane left: the command names the draft. drafting.md shows the recap instead of
+# this line, and prints the commands after a yes has saved the plans.
 cp "$tmp/so-8.md" "$so/drafts/issue-8.md"
 so_order held issue-7
 so_expect "a drafted plan in a wave left with one lane" 0 "stop: work-issue 7 $tmp/so-7.md; work-issue 8 $so/drafts/issue-8.md once issue-7 merges" "${so_7[@]}" "${so_drafted[@]}"

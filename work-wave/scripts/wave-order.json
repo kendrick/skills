@@ -1928,7 +1928,7 @@
         "lanes.md",
         "harvest.md"
       ],
-      "cite": "SKILL.md Step 0 Done when: every issue has a PLAN[N] on disk and, at plans/issue-<N>.md, a copy of the file Step 1 proves its lane on, lanes.md names every lane, gh is authenticated, and harvest.md, written last, records item 4's runs, VERIFY_CMD, INSTALL_CMD, and CONTRACT_PATHS, every issue no route planned has a checked draft, or the run stopped at a dry run naming every issue without a plan, at fewer than two issues, or at another refusal or stop ISSUES, PLAN[N], or item 4 names",
+      "cite": "SKILL.md Step 0 Done when: every issue has a PLAN[N] on disk and, at plans/issue-<N>.md, a copy of the file Step 1 proves its lane on, lanes.md names every lane, gh is authenticated, and harvest.md, written last, records item 4's runs, VERIFY_CMD, INSTALL_CMD, and CONTRACT_PATHS, every issue no route planned has a checked draft, or the run stopped at a dry run naming every issue without a plan, at a refusal or a failed draft drafting.md names, at fewer than two issues, or at another refusal or stop ISSUES, PLAN[N], or item 4 names",
       "outcomes": [
         {
           "name": "harvested",
@@ -2005,7 +2005,7 @@
         "baseline.txt",
         "reports/"
       ],
-      "cite": "SKILL.md Step 3 Done when: every ask row is settled and the message either was answered yes or followed a start from start-or-ask.py, or a restart deleted what the wave derived from its plans, newest first, and sent the run back to Step 0, or the run stopped at fewer than two lanes left, a collision, an exit 3, a no, or a dry-run; Resume row 5 runs Step 3, the confirmation again, then Step 4, whose Done when is merge-test/0.md and baseline.txt on disk and every unheld lane's report saved verbatim. A restart begins the wave again at Step 0. It is terminal here because each lap needs another edit to a plan, which no probe field holds, so an outcome that set row 2's fields would read as an endless loop",
+      "cite": "SKILL.md Step 3 Done when: every ask row is settled and the message either was answered yes or followed a start from start-or-ask.py, or a yes to a recap saved every drafted plan, or a restart deleted what the wave derived from its plans, newest first, and sent the run back to Step 0, or the run stopped at fewer than two lanes left, a collision, an exit 3, a no, or a dry-run; Resume row 5 runs Step 3, the confirmation again, then Step 4, whose Done when is merge-test/0.md and baseline.txt on disk and every unheld lane's report saved verbatim. A restart begins the wave again at Step 0. It is terminal here because each lap needs another edit to a plan, which no probe field holds, so an outcome that set row 2's fields would read as an endless loop",
       "outcomes": [
         {
           "name": "confirmed, then Step 4 in the same invocation",
