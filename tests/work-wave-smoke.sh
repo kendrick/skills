@@ -3143,6 +3143,17 @@ cmp "$df_wave/drafts/issue-9.md" "$df_plans/you-app-9-nine.md"
 rm "$df_plans/you-app-8-eight.md"
 df_run "a 250-character title" 0 save --wave-dir "$df_wave" --repo you/app --save "issue-8=$df_long"
 cmp "$df_wave/drafts/issue-8.md" "$df_long"
+# A symlink at the temp name save once used sent the draft into the link's target.
+rm -f "$df_plans"/*.md
+echo precious >"$df/victim"
+ln -s "$df/victim" "$df_plans/.you-app-8-eight.md.part"
+df_do_save "a symlink in the plan directory" 0
+[[ "$(cat "$df/victim")" == precious && -L "$df_plans/.you-app-8-eight.md.part" ]] || { echo "drafts.py save wrote through a symlink" >&2; exit 1; }
+rm "$df_plans/.you-app-8-eight.md.part" "$df_plans"/*.md
+# The second name is too long to create, so the first copy has to go too.
+df_run "a name too long to create" 3 save --wave-dir "$df_wave" --repo you/app "${df_save[@]:0:2}" --save "issue-9=$df_plans/$(printf 'a%.0s' {1..300}).md"
+df_says err "nothing was saved" "a name too long to create"
+df_keep "a name too long to create" ""
 
 # "hold 113" at the recap, where 114 and 115 both come after 113.
 df_hold() {

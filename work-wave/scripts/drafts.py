@@ -30,6 +30,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -237,19 +238,19 @@ def save(args):
         stop(code, *problems)
 
     for path, (n, text) in plans.items():
-        if path.exists():
+        if os.path.lexists(path):
             continue
-        # A link lands whole or not at all, and refuses a path that exists. The
-        # temp name doesn't end in .md, so no plan lookup reads it.
-        part = path.with_name(f".{path.name}.part")
+        # A link lands whole or not at all, and refuses a path that exists. Its
+        # source sits in a new private directory, because a write to a name
+        # somebody can guess follows a symlink left there and overwrites its target.
         try:
-            part.write_bytes(text)
-            os.link(part, path)
-            made.append(path)
+            with tempfile.TemporaryDirectory(prefix=".drafts-", dir=path.parent) as tmp:
+                part = Path(tmp) / "plan"
+                part.write_bytes(text)
+                os.link(part, path)
+                made.append(path)
         except OSError as err:
             undo(3, f"{path}: {err.strerror}; nothing was saved")
-        finally:
-            part.unlink(missing_ok=True)
     for path, (n, _) in plans.items():
         done = sibling("find-plan.py", "--repo", args.repo, "--issue", str(n))
         word, _, found = done.stdout.strip().partition(" ")
